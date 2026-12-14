@@ -140,15 +140,19 @@
            cutNotes:{ 6: CUT } },
     l14b:{ test:'Listening Quiz, Week 14: Paying Lip Service', label:'Listening quiz 2', src:'../44201/listening-quiz-14-2.html', type:'listening',
            cutNotes:{ 1: CUT + ' It is the second meaning (B).', 10: CUT } },
-    r15: { test:'Reading Quiz, Week 15', label:'Reading quiz', src:'../84202/reading-quiz-15.html', type:'reading' }
+    r15: { test:'Reading Quiz, Week 15', label:'Reading quiz', src:'../84202/reading-quiz-15.html', type:'reading' },
+    l15a:{ test:'Listening Quiz, Week 15: Home Is Where the Heart Is', label:'Listening quiz 1', src:'../44201/listening-quiz-15-1.html', type:'listening' },
+    l15b:{ test:'Listening Quiz, Week 15: Change of Heart', label:'Listening quiz 2', src:'../44201/listening-quiz-15-2.html', type:'listening' }
   };
-  var WEEKS = [ { n:14, quizzes:['r14','l14a','l14b'] }, { n:15, quizzes:['r15'] } ];
+  var WEEKS = [ { n:14, quizzes:['r14','l14a','l14b'] }, { n:15, quizzes:['r15','l15a','l15b'] } ];
   // Quiz day of each class (Taiwan time). When a student's own answers cannot be found, the correct
   // answers and explanations are still shown, from that class's quiz day on (never before it).
   // Week 14 days are the ones in assets/quiz-dates.js; Week 15 is one week later.
   var WEEK14 = { '84202':'2026-12-08', '44201':'2026-12-09', '19203':'2026-12-11' };
   var WEEK15 = { '84202':'2026-12-15', '44201':'2026-12-16', '19203':'2026-12-18' };
-  var OPENS = { r14:WEEK14, l14a:WEEK14, l14b:WEEK14, r15:WEEK15 };
+  // The Week 15 listening quizzes are set for class 84202 only (assets/quiz-dates.js).
+  var WEEK15_LISTENING = { '84202':'2026-12-15' };
+  var OPENS = { r14:WEEK14, l14a:WEEK14, l14b:WEEK14, r15:WEEK15, l15a:WEEK15_LISTENING, l15b:WEEK15_LISTENING };
   var CLASSES = {
     '84202': { back:'../84202/', text:'Sophomore English (I), class 84202' },
     '44201': { back:'../44201/', text:'Sophomore English (I), class 44201' },
@@ -419,6 +423,7 @@
           w.quizzes.forEach(function(k){
             var pl = plan[k], items = pl.mine ? pl.mine.slice().sort(function(x, y){ return (x.submitted || 0) - (y.submitted || 0); })
                                      : pl.key ? [{ keyOnly: true, passage: 'Passage 1' }] : [];
+            if (!items.length && cls && !(OPENS[k] || {})[clsId]) return;   // not a quiz of this class
             if (!items.length){
               ws.appendChild(el('p', 'none', QUIZ[k].label + ': ' + (pl.day ? 'the correct answers will be shown here from ' + nice(pl.day) + ' (Taiwan time).'
                 : 'no submitted quiz was found for this student number.')));
