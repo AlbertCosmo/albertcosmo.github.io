@@ -19,11 +19,14 @@
 (function () {
   'use strict';
   var WEEK14 = { '84202': '2026-12-08', '44201': '2026-12-09', '19203': '2026-12-11' };
+  var WEEK15_LISTENING = { '84202': '2026-12-15' };
   // Pages (from the site root, without .html) -> { class: 'YYYY-MM-DD' }.
   var DAYS = {
     '/84202/reading-quiz-14':     WEEK14,
     '/44201/listening-quiz-14-1': WEEK14,
-    '/44201/listening-quiz-14-2': WEEK14
+    '/44201/listening-quiz-14-2': WEEK14,
+    '/44201/listening-quiz-15-1': WEEK15_LISTENING,
+    '/44201/listening-quiz-15-2': WEEK15_LISTENING
   };
   var DEFAULT_CLASS = { '/84202/': '84202', '/44201/': '44201', '/19203/': '19203' };
   var PREVIEW_HASH = 'b7acf5d3a9871e6aa1c10a13e1e444ecbb9d07d94b09929f096b23228375bf93';
