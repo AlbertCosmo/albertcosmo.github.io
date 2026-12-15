@@ -159,13 +159,22 @@ function submittedToday(rows, d, now) {
   var test = String(d.test || '').trim(), passage = String(d.passage || '').trim(), today = day(now);
   for (var i = rows.length - 1; i >= 0; i--) {
     var r = rows[i], sub = r[SUBMITTED_COL - 1];
-    if (r[STATUS_COL - 1] !== 'submitted' || r[SESSION_COL - 1] === d.session || !(sub instanceof Date)) continue;
+    if (r[STATUS_COL - 1] !== 'submitted' || r[SESSION_COL - 1] === d.session) continue;
     if (day(sub) !== today || normId(r[ID_COL - 1]) !== id) continue;
     if (String(r[TEST_COL - 1]).trim() === test && String(r[PASSAGE_COL - 1]).trim() === passage) return true;
   }
   return false;
 }
-function day(t) { return Utilities.formatDate(t, TZ, 'yyyy-MM-dd'); }
+// The Taipei calendar day of a time from the Sheet: a date, or (if the cell holds text) "2026-12-15 15:34:16"
+// or "12/15/2026 15:34:16", read as Taipei time. Anything else gives '' (never matches).
+function day(t) {
+  if (t instanceof Date) return Utilities.formatDate(t, TZ, 'yyyy-MM-dd');
+  var s = String(t || '').trim(), m;
+  if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return m[1] + '-' + pad(m[2]) + '-' + pad(m[3]);
+  if ((m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/))) return m[3] + '-' + pad(m[1]) + '-' + pad(m[2]);
+  return '';
+}
+function pad(n) { return ('0' + n).slice(-2); }
 
 // The student's answers, kept as JSON text: { "1": "B", "2": ["A", "C"], "7": "lazy" }.
 function answers(a) {
