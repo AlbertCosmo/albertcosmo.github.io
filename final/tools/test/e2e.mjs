@@ -346,6 +346,9 @@ try {
     const state = () => sam.$$eval('.xtab', (els) => els.map((e) => e.classList.contains('on') ? 'on' : e.classList.contains('past') ? 'past' : 'later'));
     const shown = () => sam.$$eval('.xsec', (els) => els.filter((e) => !e.hidden).map((e) => e.dataset.i));
     async function done(re) { await sam.click('.xsec:not([hidden]) .next'); await veil(sam, re); }
+    await veil(sam, /How this exam works/);                      // said once, at the start
+    assert.match(await sam.textContent('.veil'), /5 parts.*Reading 1, Reading 2, Reading 3, Listening 1, Listening 2.*cannot go back/s);
+    await sam.click('#v-begin');
 
     assert.deepEqual(await titles(), ['R1 Reading 1', 'R2 Reading 2', 'R3 Reading 3', 'L1 Listening 1', 'L2 Listening 2']);
     assert.deepEqual(await state(), ['on', 'later', 'later', 'later', 'later']);

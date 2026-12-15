@@ -1,7 +1,8 @@
 /* Final exam: the student page (final/index.html).
  *
  * Steps: student number -> headset check -> PIN -> check details -> the exam -> submit -> score.
- * Reading and listening are sections of the same page, shown as tabs; students move between them freely.
+ * Reading and listening are sections of the same page, shown as tabs; students move between them freely
+ * (or, in a "sequence" exam, do each passage and recording in turn: see viewOf).
  *
  * The server (final-exam.gs, address in config.js) gives each student one of the versions at random, keeps
  * the clock, and keeps the answers, which this page sends every 15 seconds. So the teacher can pause a student
@@ -287,7 +288,7 @@
       '<dl class="me"><dt>Name</dt><dd>' + esc(r.name) + '</dd><dt>Student number</dt><dd>' + esc(r.id) + '</dd>' +
       (r.cls ? '<dt>Class</dt><dd>' + esc(r.cls) + '</dd>' : '') + '</dl>' +
       '<p><b>' + esc(r.title || 'Final exam') + '</b>: ' + r.minutes + ' minutes' +
-      (r.sections && r.sections.length ? ', in ' + r.sections.length + ' sections (' + r.sections.map(esc).join(', ') + '). You can move between the sections at any time and submit once at the end.' : '.') + '</p>' +
+      (r.sections && r.sections.length ? ', in ' + r.sections.length + ' sections (' + r.sections.map(esc).join(', ') + '). You submit once, at the end.' : '.') + '</p>' +
       rules(r.maxDeps) +
       '<p class="err" role="alert" hidden></p>' +
       '<div class="btns"><button type="button" class="btn" id="c-go">Start the exam</button>' +
@@ -434,6 +435,7 @@
       setStatus(r.status === 'paused' ? 'paused' : 'running', r.remaining, 0);
       if (paper.sequence) S.blk = startBlock();
       showSection(Math.min(S.sec, S.view.length - 1));
+      if (paper.sequence && !away && r.status === 'running' && S.blk === 0 && !Object.keys(S.answers).length) sequenceIntro();
       S.timers.tick = setInterval(tick, 250);
       schedule(r.status === 'paused' ? 1500 : 1000 + Math.random() * 4000);
       loadAudio();
@@ -695,6 +697,17 @@
     });
     window.scrollTo(0, 0);
     if (S.rev > S.sentRev) schedule(300);        // save when moving on
+  }
+
+  // "sequence": said once, when the exam first opens (the details card before it cannot know the exam's kind).
+  function sequenceIntro() {
+    openVeil('intro', '<h2>How this exam works</h2><ul class="sum">' +
+      '<li>The exam has <b>' + S.view.length + ' parts</b>, done in order: ' + S.view.map(function (s) { return esc(s.title); }).join(', ') + '.</li>' +
+      '<li>When you finish a part, press <b>Done</b> at the bottom of the page to go on to the next one.</li>' +
+      '<li><b>You cannot go back</b> to a part you have finished.</li>' +
+      '<li>The clock at the top is for the whole exam.</li></ul>' +
+      '<div class="btns"><button type="button" class="btn" id="v-begin">Begin</button></div>', true);
+    $('#v-begin', veil).addEventListener('click', closeVeil);
   }
 
   // "sequence": the student says they have finished this part; the next one opens and this one closes for good.
