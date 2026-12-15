@@ -163,7 +163,9 @@
     var f = $('#f', card), idIn = $('#g-id', card), nameL = $('#g-name-l', card), nameIn = $('#g-name', card);
     f.addEventListener('submit', function (e) {
       e.preventDefault();
-      var id = idIn.value.replace(/\s+/g, '').toUpperCase();
+      // Full-width letters and digits (typed with a Chinese keyboard) become the ordinary ones.
+      var id = idIn.value.replace(/[\uFF01-\uFF5E]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); })
+        .replace(/\s+/g, '').toUpperCase();
       if (!/^[A-Z0-9-]{3,20}$/.test(id)) { errBox(ERR['bad-id']); idIn.focus(); return; }
       if (G.needName && G.id === id) {
         var nm = nameIn.value.replace(/\s+/g, ' ').trim();
@@ -303,6 +305,8 @@
           if (/^(bad-pin|closed|pin-locked)/.test(r2.error)) { stepPin(); errBox(errText(r2)); return; }
           errBox(errText(r2)); return;
         }
+        // A new attempt starts at the first part: forget any note from an earlier attempt (before a reset).
+        if (r2.state === 'exam' && !r2.seq) del(LS, 'final:blk:' + r2.exam + ':' + r2.id);
         if (r2.state === 'exam') return enterExam(r2, '');
         afterStart(r2);
       }, function () { busy(go, false); errBox(ERR.net); });
@@ -347,6 +351,7 @@
   }
 
   function showDone(r) {
+    if (S) del(LS, blkKey());
     stopExam();
     clearSession();
     exitFs();
@@ -411,7 +416,7 @@
         id: r.id, name: r.name, cls: r.cls, tok: r.tok, exam: r.exam, ver: r.ver, build: r.build, paper: paper,
         status: r.status, answers: {}, rev: 0, sentRev: 0, seq: r.seq || 0, events: [], depBase: r.deps || 0, depPrefix: r.depLog || '',
         maxDeps: r.maxDeps || 0, lastOk: Date.now(), clock: { left: r.remaining, at: performance.now(), run: r.status === 'running' },
-        finishing: false, done: false, sec: 0, timers: {}, warned: {}
+        finishing: false, done: false, sec: 0, blk: 0, timers: {}, warned: {}
       };
       // Answers kept on this computer that the server has not had yet (a reload just after a change).
       // Departures: this computer's own list; those from another computer (after a move) come from the server.
@@ -427,7 +432,8 @@
       claimTab();
       if (away && r.status === 'running') depart(away, true, 0);
       setStatus(r.status === 'paused' ? 'paused' : 'running', r.remaining, 0);
-      showSection(Math.min(S.sec, paper.sections.length - 1));
+      if (paper.sequence) S.blk = startBlock();
+      showSection(Math.min(S.sec, S.view.length - 1));
       S.timers.tick = setInterval(tick, 250);
       schedule(r.status === 'paused' ? 1500 : 1000 + Math.random() * 4000);
       loadAudio();
@@ -443,6 +449,20 @@
   }
   function nDeps() { return S.depBase + S.events.length; }
 
+  // "sequence" exams: the part the student is on, kept on this computer. On another computer (after a move),
+  // or if this computer's note is missing, the student goes on from the last part that has an answer.
+  // A note from an earlier attempt (before a reset by the teacher) is not used: its save number is ahead of the server's.
+  function blkKey() { return 'final:blk:' + S.exam + ':' + S.id; }
+  function keepBlk() { setJ(LS, blkKey(), { dev: DEVICE, blk: S.blk, seq: S.seq, at: Date.now() }); }
+  function startBlock() {
+    var b = 0, kept = getJ(LS, blkKey());
+    if (kept && kept.dev === DEVICE && typeof kept.blk === 'number' && (kept.seq || 0) <= S.seq) b = kept.blk;
+    $$('.xsec', examEl).forEach(function (sec, i) {
+      if ($$('.q', sec).some(function (q) { return got(q.qd) > 0; })) b = Math.max(b, i);
+    });
+    return Math.max(0, Math.min(b, S.view.length - 1));
+  }
+
   function stopExam() {
     if (!S) return;
     S.done = true;
@@ -452,25 +472,44 @@
   }
 
   // ---------- rendering
+  // What the tabs show: the paper's sections; or, in a "sequence" exam, one tab for each part (each passage and
+  // each recording), done in order: finishing a part opens the next one, and a finished part cannot be opened again.
+  function viewOf(paper) {
+    if (!paper.sequence) return paper.sections;
+    var out = [];
+    paper.sections.forEach(function (sec) {
+      sec.parts.forEach(function (part, pi) {
+        var n = sec.parts.length > 1 ? ' ' + (pi + 1) : '';
+        // The tab shows a short name (R1, L3), so that ten tabs fit on the screen; the heading shows the full one.
+        out.push({ title: sec.title + n, short: (sec.title.charAt(0) || '#') + n.trim(), kind: sec.kind,
+                   intro: pi === 0 ? sec.intro : '', parts: [part] });
+      });
+    });
+    return out;
+  }
+
   function render(paper) {
     var bar = $('#xtabs'), main = $('#xsecs');
     bar.innerHTML = ''; main.innerHTML = '';
     $('#xwho').innerHTML = '<b>' + esc(S.name) + '</b><span>' + esc(S.id) + '</span>';
     document.title = (paper.title || 'Final exam') + ' \u00b7 ' + S.id;
-    paper.sections.forEach(function (sec, si) {
-      var tab = el('button', 'xtab', esc(sec.title) + ' <span class="cnt"></span>');
+    var view = S.view = viewOf(paper), inOrder = !!paper.sequence;
+    view.forEach(function (sec, si) {
+      var tab = el('button', 'xtab' + (inOrder ? ' fixed' : ''), esc(inOrder ? sec.short : sec.title) + ' <span class="cnt"></span>');
       tab.type = 'button'; tab.setAttribute('role', 'tab'); tab.dataset.i = si;
-      tab.addEventListener('click', function () { showSection(si); });
+      if (inOrder) { tab.tabIndex = -1; tab.title = sec.title; }
+      else tab.addEventListener('click', function () { showSection(si); });
       bar.appendChild(tab);
 
       var box = el('section', 'xsec'); box.dataset.i = si; box.hidden = true;
-      box.appendChild(el('div', 'sechead', '<p class="pn">Section ' + (si + 1) + ' of ' + paper.sections.length + '</p><h1>' + esc(sec.title) + '</h1>' + (sec.intro ? '<div class="intro">' + sec.intro + '</div>' : '')));
+      box.appendChild(el('div', 'sechead', '<p class="pn">' + (inOrder ? 'Part ' : 'Section ') + (si + 1) + ' of ' + view.length + '</p><h1>' + esc(sec.title) + '</h1>' + (sec.intro ? '<div class="intro">' + sec.intro + '</div>' : '')));
       sec.parts.forEach(function (part, pi) { box.appendChild(renderPart(sec, part, si + '-' + pi)); });
       var nav = el('div', 'secnav');
-      if (si > 0) { var pv = el('button', 'btn alt', '&larr; ' + esc(paper.sections[si - 1].title)); pv.type = 'button'; pv.addEventListener('click', function () { showSection(si - 1); }); nav.appendChild(pv); }
-      var last = si === paper.sections.length - 1;
-      var nx = el('button', 'btn', last ? 'Finish and submit' : 'Next: ' + esc(paper.sections[si + 1].title) + ' &rarr;');
-      nx.type = 'button'; nx.addEventListener('click', function () { if (last) askSubmit(); else showSection(si + 1); });
+      if (si > 0 && !inOrder) { var pv = el('button', 'btn alt', '&larr; ' + esc(view[si - 1].title)); pv.type = 'button'; pv.addEventListener('click', function () { showSection(si - 1); }); nav.appendChild(pv); }
+      var last = si === view.length - 1;
+      var nx = el('button', 'btn', last ? 'Finish and submit' : (inOrder ? 'Done: go on to ' : 'Next: ') + esc(view[si + 1].title) + ' &rarr;');
+      nx.type = 'button'; nx.className += ' next';
+      nx.addEventListener('click', function () { if (last) askSubmit(); else if (inOrder) askNext(si); else showSection(si + 1); });
       nav.appendChild(nx);
       box.appendChild(nav);
       main.appendChild(box);
@@ -643,11 +682,37 @@
 
   function showSection(i) {
     if (!S) return;
+    var inOrder = !!S.paper.sequence;
+    if (inOrder) i = S.blk;                      // only the current part can be shown
     S.sec = i;
-    $$('.xsec', examEl).forEach(function (s, j) { s.hidden = j !== i; });
-    $$('.xtab', examEl).forEach(function (t, j) { t.classList.toggle('on', j === i); t.setAttribute('aria-selected', String(j === i)); });
+    $$('.xsec', examEl).forEach(function (s, j) {
+      s.hidden = j !== i;
+      if (inOrder && j !== i) $$('audio', s).forEach(function (a) { try { a.pause(); } catch (e) {} });
+    });
+    $$('.xtab', examEl).forEach(function (t, j) {
+      t.classList.toggle('on', j === i); t.setAttribute('aria-selected', String(j === i));
+      if (inOrder) { t.classList.toggle('past', j < i); t.classList.toggle('later', j > i); }
+    });
     window.scrollTo(0, 0);
     if (S.rev > S.sentRev) schedule(300);        // save when moving on
+  }
+
+  // "sequence": the student says they have finished this part; the next one opens and this one closes for good.
+  function askNext(si) {
+    if (locked() || si !== S.blk || si >= S.view.length - 1) return;
+    var miss = $$('.q', $$('.xsec', examEl)[si]).filter(function (q) { return got(q.qd) < span(q.qd); }).map(function (q) { return q.qd.n; });
+    openVeil('confirm', '<h2>Finished ' + esc(S.view[si].title) + '?</h2>' +
+      (miss.length ? '<p class="miss">Not answered: ' + miss.map(esc).join(', ') + '</p>' : '<p>You have answered every question in this part.</p>') +
+      '<p><b>You cannot come back to this part.</b> Next: ' + esc(S.view[si + 1].title) + '.</p>' +
+      '<div class="btns"><button type="button" class="btn" id="v-yes">Yes, go on</button><button type="button" class="btn alt" id="v-no">Stay here</button></div>', true);
+    $('#v-no', veil).addEventListener('click', closeVeil);
+    $('#v-yes', veil).addEventListener('click', function () {
+      closeVeil();
+      if (locked() || si !== S.blk) return;
+      S.blk = si + 1;
+      keepBlk();
+      showSection(S.blk);
+    });
   }
 
   // ---------- audio (decrypted in the browser, played from memory)
@@ -802,7 +867,7 @@
   // ---------- submitting
   function unanswered() {
     var out = [];
-    S.paper.sections.forEach(function (sec, i) {
+    S.view.forEach(function (sec, i) {
       var qs = $$('.q', $$('.xsec', examEl)[i]), n = 0, all = 0;
       qs.forEach(function (q) { n += got(q.qd); all += span(q.qd); });
       var miss = qs.filter(function (q) { return got(q.qd) < span(q.qd); }).map(function (q) { return q.qd.n; });
@@ -812,11 +877,22 @@
   }
   function askSubmit() {
     if (locked()) return;
-    var u = unanswered(), any = u.some(function (s) { return s.miss.length; });
-    openVeil('confirm', '<h2>Submit your exam?</h2><ul class="sum">' + u.map(function (s) {
+    var u = unanswered(), any = u.some(function (s) { return s.miss.length; }), list;
+    if (S.paper.sequence) {
+      // Finished parts are closed: list only what can still be done (this part, and the parts not opened yet).
+      var done = 0, total = 0, cur = u[S.blk], rest = u.slice(S.blk + 1);
+      u.forEach(function (s) { done += s.done; total += s.total; });
+      any = cur.miss.length || rest.length;
+      list = '<li><b>All parts</b>: ' + done + ' of ' + total + ' answered</li>' +
+        (cur.miss.length ? '<li><b>' + esc(cur.title) + '</b><br><span class="miss">Not answered: ' + cur.miss.map(esc).join(', ') + '</span></li>' : '') +
+        (rest.length ? '<li><b>Not done yet</b><br><span class="miss">' + rest.map(function (s) { return esc(s.title); }).join(', ') + '</span></li>' : '');
+    } else {
+      list = u.map(function (s) {
         return '<li><b>' + esc(s.title) + '</b>: ' + s.done + ' of ' + s.total + ' answered' +
           (s.miss.length ? '<br><span class="miss">Not answered: ' + s.miss.map(esc).join(', ') + '</span>' : '') + '</li>';
-      }).join('') + '</ul>' +
+      }).join('');
+    }
+    openVeil('confirm', '<h2>Submit your exam?</h2><ul class="sum">' + list + '</ul>' +
       (any ? '<p class="note">You still have time to answer the missing questions.</p>' : '') +
       '<p>After you submit, you cannot change your answers.</p>' +
       '<div class="btns"><button type="button" class="btn" id="v-yes">Submit my answers</button><button type="button" class="btn alt" id="v-no">Go back to the exam</button></div>', true);

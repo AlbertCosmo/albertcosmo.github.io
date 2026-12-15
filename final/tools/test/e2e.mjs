@@ -7,7 +7,7 @@ import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 import { join } from 'node:path';
-import { FINAL, ROOT, KEY_DEMO, KEY_TYPES, tempDir, build, typesSource, makeGas, answerSheet, score } from './util.mjs';
+import { FINAL, ROOT, KEY_DEMO, KEY_TYPES, KEY_SEQ, tempDir, build, typesSource, seqSource, makeGas, answerSheet, score } from './util.mjs';
 import { startServers } from './servers.mjs';
 
 const require = createRequire(import.meta.url);
@@ -22,7 +22,9 @@ const DEMO_SRC = join(FINAL, 'tools', 'demo', 'exam.json');
 build(DEMO_SRC, exams, KEY_DEMO);
 const TYPES_SRC = typesSource(tmp);
 build(TYPES_SRC, exams, KEY_TYPES);
-const SHEET = answerSheet(DEMO_SRC), TSHEET = answerSheet(TYPES_SRC);
+const SEQ_SRC = seqSource(tmp);
+build(SEQ_SRC, exams, KEY_SEQ);
+const SHEET = answerSheet(DEMO_SRC), TSHEET = answerSheet(TYPES_SRC), QSEQ = answerSheet(SEQ_SRC).A;
 
 const PASS = 'a long teacher phrase';
 const gas = makeGas(exams);
@@ -327,6 +329,80 @@ try {
     await tp.click('.big');
     await tp.click('#closepin');
     await tp.waitForFunction(() => /Closed/.test(document.querySelector('#pin').textContent));
+  });
+
+  await step('sequence: one part at a time, in order; a finished part closes; a reload stays on the same part; no retake', async () => {
+    gas.setSetting('Exam', 'seqtest');
+    gas.setSetting('Exam key', KEY_SEQ);
+    gas.setRoster([['84202', '410000009', 'Sam Seq']]);
+    await tp.click('#newpin');
+    await tp.waitForFunction(() => /^\d{6}$/.test(document.querySelector('#pin').textContent));
+    const pin = await tp.textContent('#pin');
+    const sam = await newPage('sam');
+    await enter(sam, '410000009', pin, { cls: '84202' });
+    await sam.click('#c-go');
+    await sam.waitForSelector('#exam:not([hidden])');
+    const titles = () => sam.$$eval('.xtab', (els) => els.map((e) => e.firstChild.textContent.trim() + ' ' + e.title));
+    const state = () => sam.$$eval('.xtab', (els) => els.map((e) => e.classList.contains('on') ? 'on' : e.classList.contains('past') ? 'past' : 'later'));
+    const shown = () => sam.$$eval('.xsec', (els) => els.filter((e) => !e.hidden).map((e) => e.dataset.i));
+    async function done(re) { await sam.click('.xsec:not([hidden]) .next'); await veil(sam, re); }
+
+    assert.deepEqual(await titles(), ['R1 Reading 1', 'R2 Reading 2', 'R3 Reading 3', 'L1 Listening 1', 'L2 Listening 2']);
+    assert.deepEqual(await state(), ['on', 'later', 'later', 'later', 'later']);
+    await sam.click('.xtab[data-i="3"]');                         // a later part cannot be opened
+    assert.deepEqual(await shown(), ['0']);
+    assert.match(await sam.textContent('.xsec:not([hidden]) .sechead'), /Part 1 of 5/);
+    await answer(sam, QSEQ, { 1: 'right', 2: 'right' });
+    await done(/Finished Reading 1/);
+    await sam.click('#v-yes');
+    assert.deepEqual(await shown(), ['1']);
+    assert.deepEqual(await state(), ['past', 'on', 'later', 'later', 'later']);
+    await sam.click('.xtab[data-i="0"]');                         // nor a finished one
+    assert.deepEqual(await shown(), ['1']);
+    await shot(sam, '13-sequence-part-2');
+
+    await answer(sam, QSEQ, { 3: 'right' });
+    await done(/Finished Reading 2/);
+    assert.match(await sam.textContent('.veil .miss'), /Not answered: 4/);
+    await shot(sam, '14-sequence-done-ask');
+    await sam.click('#v-no');                                    // stay, then go on after all
+    assert.deepEqual(await shown(), ['1']);
+    await done(/Finished Reading 2/);
+    await sam.click('#v-yes');
+    assert.deepEqual(await shown(), ['2']);
+
+    // A reload before answering anything in Reading 3: this computer remembers the part.
+    await sam.reload();
+    await sam.waitForFunction(() => document.querySelector('#card h2').textContent === 'Your exam');
+    await sam.click('#card .btn');
+    await sam.waitForSelector('#exam:not([hidden])');
+    assert.deepEqual(await shown(), ['2']);
+    assert.deepEqual(await state(), ['past', 'past', 'on', 'later', 'later']);
+
+    await answer(sam, QSEQ, { 5: 'right', 6: 'right' });
+    await done(/Finished Reading 3/);
+    await sam.click('#v-yes');
+    assert.match(await sam.textContent('.xsec:not([hidden]) .sechead'), /Part 4 of 5/);
+    assert.equal(await sam.locator('.xsec:not([hidden]) audio').count(), 1, 'the recording is in this part');
+    await answer(sam, QSEQ, { 7: 'right' });
+    await done(/Finished Listening 1/);
+    await sam.click('#v-yes');
+    assert.equal((await sam.textContent('.xsec:not([hidden]) .next')).trim(), 'Finish and submit');
+    await answer(sam, QSEQ, { 8: 'wrong' });
+    await sam.click('.xsec:not([hidden]) .next');
+    await veil(sam, /Submit your exam/);
+    assert.match(await sam.textContent('.veil .sum'), /7 of 8 answered/);
+    await sam.click('#v-yes');
+    await sam.waitForSelector('#card.done', { timeout: 15000 });
+    assert.match(await sam.textContent('#card .score'), /6 \/ 8/);
+    assert.equal(row('410000009').Score, 6);
+
+    // The same student number cannot take it again, even typed with full-width digits: it only sees its score.
+    await sam.click('#card .btn');
+    await enter(sam, '\uFF14\uFF11\uFF10\uFF10\uFF10\uFF10\uFF10\uFF10\uFF19', pin, { cls: '84202' });
+    await sam.waitForSelector('#card.done', { timeout: 15000 });
+    assert.match(await sam.textContent('#card .score'), /6 \/ 8/);
+    assert.equal(gas.sheet('Attempts').records().filter((r) => String(r['Student no.']) === '410000009').length, 1, 'still one attempt');
   });
 
   assert.deepEqual(errors, [], 'no errors in the pages');

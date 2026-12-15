@@ -156,6 +156,7 @@ function convertVersion(v, src, ctx) {
   if (!ver || !Array.isArray(ver.sections) || !ver.sections.length) throw new Error(`version ${v}: "sections" is missing`);
   ctx.v = v; ctx.keys = new Set();
   const paper = { exam: ctx.exam, version: v, title: src.title || '', minutes: src.minutes || null, sections: [] };
+  if (src.sequence) paper.sequence = true;       // one part at a time, in order (see exam.js)
   const key = { sections: [], qs: [] };
   ver.sections.forEach((s, si) => {
     const where = `version ${v}, section ${si + 1}`;

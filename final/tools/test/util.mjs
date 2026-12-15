@@ -55,6 +55,25 @@ export function typesSource(dir) {
   return file;
 }
 
+// A small exam done one part at a time ("sequence"): three passages, then two recordings.
+export const KEY_SEQ = '0f1e2d3c4b5a69788796a5b4c3d2e1f00f1e2d3c4b5a69788796a5b4c3d2e1f0';
+export function seqSource(dir) {
+  const audio = join(ROOT, 'assets', 'audio', 'dead-giveaway.mp3');
+  const read = (k, n) => ({ label: 'Passage ' + k, title: 'Text ' + k, text: `<p>Text number ${k}. The sky is blue.</p>`, groups: [
+    { h: `Questions ${n}–${n + 1}`, guide: 'TF', qs: [
+      { n, t: 'tf', q: 'The sky is blue.', a: 'TRUE' },
+      { n: n + 1, t: 'tf', q: 'The sky is green.', a: 'FALSE' }] }] });
+  const listen = (k, n) => ({ label: 'Recording ' + k, audio: { src: audio, label: 'Recording ' + k }, groups: [
+    { h: `Question ${n}`, qs: [{ n, t: 'mcq', q: 'Choose the second one.', o: ['one', 'two', 'three'], a: 'B' }] }] });
+  const A = { sections: [
+    { title: 'Reading', parts: [read(1, 1), read(2, 3), read(3, 5)] },
+    { title: 'Listening', kind: 'listening', parts: [listen(1, 7), listen(2, 8)] }] };
+  const src = { exam: 'seqtest', title: 'One part at a time', minutes: 20, sequence: true, versions: { A } };
+  const file = join(dir, 'seqtest.json');
+  writeFileSync(file, JSON.stringify(src, null, 1));
+  return file;
+}
+
 // The website as the server sees it: key.json files from the temporary build.
 export function makeGas(examsDir) {
   return loadGas(join(FINAL, 'final-exam.gs'), {
