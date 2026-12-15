@@ -17,6 +17,9 @@
  * Updating the code later: paste the new file and save, then Deploy > Manage deployments > Edit (pencil)
  * > Version: New version > Deploy. This keeps the same Web app URL.
  *
+ * The teacher's preview page (preview.html) reads the answers through this server too ("review" below). It works
+ * only with a Teacher passphrase of 12 characters or more.
+ *
  * The exam papers on the website are encrypted. This server holds the Exam key: it gives each student the key
  * to their own version only, after the PIN, and marks the answers here. The answer file on the website holds
  * only keyed hashes of the answers, which are useless without the Exam key.
@@ -394,6 +397,7 @@ function teacherDo(q, st) {
     case 'pause': case 'resume': case 'time': case 'submit': case 'reopen': case 'reset':
       return tOne(q, st);
     case 'pauseAll': case 'resumeAll': return tAll(q, st);
+    case 'review': return tReview(q, st);
   }
   return fail('bad-request');
 }
@@ -544,6 +548,36 @@ function tAll(q, st) {
     });
   } finally { lock.releaseLock(); }
   return tList(st);
+}
+
+// For the preview page (preview.html at the site root): the exams in the Attempts tab and, for one of them, every
+// student's answers and marks (rows taken out by Reset included, marked "reset"). For the exam in the Settings tab
+// it also gives the Exam key, so that the page can open the papers and the answer key on the teacher's computer.
+// It shows answers, so it needs a Teacher passphrase of at least REVIEW_MIN_PASS characters.
+var REVIEW_MIN_PASS = 12;
+function tReview(q, st) {
+  if (st.pass.length < REVIEW_MIN_PASS) return fail('weak-pass');
+  var want = String(q.exam == null ? '' : q.exam).trim().toLowerCase().slice(0, 60) || st.exam;
+  var sh = attemptsSheet(), names = {}, list = [];
+  var last = sh.getLastRow();
+  if (last >= 2) sh.getRange(2, 1, last - 1, NCOLS).getValues().forEach(function (r, i) {
+    var name = String(r[0]), m = name.match(/^(.*) \(reset ([^)]*)\)$/), base = m ? m[1] : name;
+    if (!base) return;
+    names[base] = (names[base] || 0) + 1;
+    if (base !== want) return;
+    var a = rowObj(r, i + 2);
+    list.push({
+      id: a.id, name: a.name, cls: a.cls, ver: a.ver, status: m ? 'reset' : a.status, reset: m ? m[2] : '',
+      score: num(a.score), outOf: num(a.outOf), secs: a.secs, results: a.results, answers: answersOf(a),
+      answered: a.answered, deps: a.deps, depLog: a.depLog, events: a.events, pcs: a.pcs, used: num(a.used), allowed: num(a.allowed),
+      started: a.started instanceof Date ? a.started.getTime() : null, submitted: a.submitted instanceof Date ? a.submitted.getTime() : null
+    });
+  });
+  if (st.exam && !names[st.exam]) names[st.exam] = 0;
+  return ok({
+    exam: want, current: st.exam, key: want && want === st.exam ? st.key : '',
+    exams: Object.keys(names).sort().map(function (n) { return { exam: n, rows: names[n] }; }), attempts: list
+  });
 }
 
 // ======================================================================================= rows

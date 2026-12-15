@@ -5,6 +5,7 @@ Students move between them freely and submit once at the end; they then see thei
 
 - Student page: `https://albertcosmo.github.io/final/` (add `?c=84202` to show and record the class)
 - Teacher page: `https://albertcosmo.github.io/teacher.html` (at the site root, so it can hold other teacher tools later)
+- Preview page: `https://albertcosmo.github.io/preview.html` (linked from the teacher page): any quiz or exam with the answers, and any student's answers (see below)
 
 What a student does:
 
@@ -17,6 +18,12 @@ What a student does:
 6. **Submit.** A summary lists unanswered questions; after submitting, the score is shown, in total and per section. When the time is up, the page submits by itself.
 
 What you can do on the teacher page, for each student: **Pause**, **Resume**, **+5 min**, **Submit**, **Reopen** (a submitted exam comes back, paused) and **Reset** (start again from the beginning). Also **Pause everyone** / **Resume everyone** (for one class if a class is chosen), and **New PIN** / **Close**. Click a student's name to see their record. The page updates every 5 seconds.
+
+## Previewing quizzes and exams (`preview.html`)
+
+- **Weekly quizzes**: every quiz page of the class folders (`reading-quiz-*`, `listening-quiz-*`, `reading-test-*`; new ones are found by themselves) with the correct answers and the explanations. Type a student number to see that student's submitted answers, marked: for one quiz, or all their quizzes at once. The answers come from the quiz records (`89154/exam-reports.gs`), which must be the version with the lookup (from 9 December on).
+- **Final and mock exams**: sign in with the Teacher passphrase. **Students** lists every student of the exam (rows taken out by **Reset** included); click one to see their paper with their answers, marked (an exam not submitted yet is marked on the page from the answers saved so far). **Paper and answers** shows each version with the correct answers and explanations, and plays the recordings. An earlier exam (not the one in Settings) needs its Exam key to show the paper; without it, the answers and marks are listed by question number.
+- Because it shows answers, the server gives them only when the Teacher passphrase is **at least 12 characters** long. The Exam key alone (the second box on the sign-in screen) opens a paper with its answers, without the students.
 
 ## Moving a student to another computer
 
@@ -142,7 +149,7 @@ Typed answers are compared without regard to capitals, accents, punctuation, ext
 
 ## How it works, and what it protects
 
-- `index.html` and `exam.js`: the student page. `../teacher.html`: the teacher page. `config.js`: the server address. `final-exam.gs`: the server (Apps Script). `tools/build.mjs`: builds an exam. `exams/<name>/`: the built exams.
+- `index.html` and `exam.js`: the student page. `../teacher.html`: the teacher page. `../preview.html`: the preview page. `config.js`: the server address. `final-exam.gs`: the server (Apps Script). `tools/build.mjs`: builds an exam. `exams/<name>/`: the built exams.
 - The clock and the answers live on the server, which is what makes pausing and moving computers possible.
 - The papers are encrypted (AES-256-GCM). The server gives a student the key to their own version only, after the PIN. Before the PIN, nobody can read the questions, even from the website's files.
 - The correct answers never reach the students' computers: the server marks the exam. The answer file on the website holds only keyed hashes of the answers, useless without the Exam key.
@@ -157,6 +164,7 @@ The server runs on stand-ins for the Google services, so everything can be teste
 ```
 node final/tools/test/api.mjs          # the server: marking, PIN, pause and move, time, reopen, reset, roster
 node final/tools/test/e2e.mjs          # the pages in Chromium (needs Playwright): the whole flow above
+node final/tools/test/preview.mjs      # the preview page in Chromium: every quiz page, students' answers, exam papers
 ```
 
 The tests build the demo and a small exam with every question type into a temporary folder, with test keys.

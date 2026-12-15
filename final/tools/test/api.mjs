@@ -215,6 +215,41 @@ test('final exam server', async (t) => {
     assert.deepEqual(b.answers, {});
   });
 
+  await t.test('review (preview page): answers and marks, reset rows, the key only for the exam in Settings', () => {
+    const r = T('review');
+    assert.equal(r.ok, true, JSON.stringify(r).slice(0, 200));
+    assert.equal(r.exam, 'demo');
+    assert.equal(r.current, 'demo');
+    assert.equal(r.key, KEY_DEMO);
+    const demo = r.exams.find((e) => e.exam === 'demo');
+    assert.ok(demo && demo.rows === r.attempts.length, JSON.stringify(r.exams));
+    // A student who got everything right: answers, results and score as in the Sheet.
+    const a = r.attempts.find((x) => x.id === '410000001' && x.status === 'submitted');
+    assert.ok(a, 'submitted attempt listed');
+    assert.equal(a.score, 20);
+    assert.equal(a.outOf, 20);
+    assert.deepEqual(a.answers, answersFor(SHEET[a.ver], 'right'));
+    assert.equal(a.results, row('410000001')['Question results']);
+    assert.equal(typeof a.submitted, 'number');
+    assert.equal(a.name, 'Student 1');
+    // The row taken out by Reset is still there, marked, next to the new attempt.
+    const mine = r.attempts.filter((x) => x.id === '410000012');
+    assert.deepEqual(mine.map((x) => x.status).sort(), ['in progress', 'reset']);
+    assert.match(mine.find((x) => x.status === 'reset').reset, /\d/);
+    // Another exam named in the request: its rows, but never a key (the server holds only the current one).
+    const other = T('review', { exam: 'no-such-exam' });
+    assert.equal(other.ok, true);
+    assert.equal(other.key, '');
+    assert.deepEqual(other.attempts, []);
+    // It shows answers, so a short passphrase is refused (and a wrong one still counts as a wrong guess).
+    gas.setSetting('Teacher passphrase', 'shortpass');
+    assert.equal(gas.post({ a: 'teacher', pass: 'shortpass', do: 'review' }).error, 'weak-pass');
+    assert.equal(gas.post({ a: 'teacher', pass: 'shortpass', do: 'list' }).ok, true, 'the control page still works');
+    assert.equal(gas.post({ a: 'teacher', pass: PASS, do: 'review' }).error, 'bad-pass');
+    gas.setSetting('Teacher passphrase', PASS);
+    assert.equal(T('review').ok, true);
+  });
+
   await t.test('pause everyone and resume everyone, by class', () => {
     enter('410000031', dev(31), { name: 'P1', cls: '89154' });
     enter('410000032', dev(32), { name: 'P2', cls: '89154' });

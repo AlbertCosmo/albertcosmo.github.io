@@ -85,6 +85,7 @@
       <p class="err" id="lerr" hidden></p>
       <button type="submit">Open</button>
     </form>
+    <p style="margin:16px 0 0"><a href="preview.html">Preview quizzes and exams</a> (with the answers, and any student&rsquo;s answers)</p>
   </section>
 
   <section id="main" hidden>
@@ -213,7 +214,8 @@
     $('#login').hidden = true; $('#main').hidden = false;
     $('#title').textContent = r.title || 'Final exam';
     $('#sub').innerHTML = 'Exam <b>' + esc(r.exam || '(none)') + '</b>' + (r.build ? ' &middot; build ' + esc(r.build) : '') +
-      ' &middot; <a href="final/" target="_blank" rel="noopener">student page</a>';
+      ' &middot; <a href="final/" target="_blank" rel="noopener">student page</a>' +
+      ' &middot; <a href="preview.html#exams">preview quizzes and exams</a>';
     var al = [];
     if (r.exErr) al.push(esc(r.exErr));
     if (!r.keySet) al.push('No Exam key in the Settings tab: students cannot open the exam.');
