@@ -141,6 +141,16 @@
   .abs .undo{border:1px solid var(--rule); background:transparent; border-radius:7px; padding:4px 9px; cursor:pointer; font-size:13px; color:var(--mute); white-space:nowrap}
   .empty{padding:40px 16px; text-align:center; color:var(--on); font-weight:600; font-size:18px;
          background:var(--card); border:1px solid var(--rule); border-radius:12px}
+  /* final exam link */
+  .nmc .ex{display:block; font-size:12px; margin-top:2px; color:var(--faint)}
+  .nmc .ex.ok{color:var(--on)}
+  .nmc .ex.bad{color:var(--off); font-weight:650}
+  #examView select{font:inherit; color:var(--ink); background:var(--bg); border:1px solid var(--rule); border-radius:8px; padding:6px 8px; max-width:100%}
+  #exSummary p{margin:10px 0; color:var(--ink)}
+  #exSummary .note{color:var(--faint)}
+  #exSummary .warn-t{color:var(--off); font-weight:600}
+  #exSummary ul{margin:4px 0 10px; padding-left:20px; color:var(--mute); font-size:14px}
+  .datebtn{border:1px solid var(--rule); background:var(--card); border-radius:999px; padding:3px 10px; margin:2px 4px 2px 0; cursor:pointer; font-size:13px}
   .toast{position:fixed; left:50%; bottom:calc(96px + env(safe-area-inset-bottom)); transform:translateX(-50%); background:var(--ink); color:var(--bg);
          padding:8px 14px; border-radius:8px; font-size:14px; opacity:0; transition:opacity .2s; pointer-events:none; z-index:9}
   .toast.show{opacity:1}
@@ -179,6 +189,7 @@
     <div class="meta" id="metaRow">
       <span id="classInfo"></span>
       <label>Date <input type="date" id="date"></label>
+      <button class="menubtn" type="button" id="examBtn">Final exam</button>
       <span class="count" id="count"></span>
     </div>
   </div>
@@ -240,6 +251,35 @@
     <div id="absList"></div>
     <div class="reshead pres"><h2 id="presTitle">Present</h2></div>
     <div id="presList"></div>
+    <div id="exExtra"></div>
+  </section>
+  <section id="examView" hidden>
+    <div class="setup">
+      <h2>Final exam attendance</h2>
+      <p id="exLead"></p>
+      <form class="panel" id="exLogin" autocomplete="off">
+        <h3>Teacher passphrase</h3>
+        <p class="note">The passphrase of the final exam's teacher page. It is kept only until this app is closed.</p>
+        <div class="btnrow">
+          <input type="password" id="exPass" class="passin" autocomplete="off" autocapitalize="none" autocorrect="off" spellcheck="false" aria-label="Teacher passphrase">
+          <button class="btn primary" type="submit" id="exGo">Get records</button>
+        </div>
+        <p id="exMsg" class="note" aria-live="polite"></p>
+      </form>
+      <div class="panel" id="exResult" hidden>
+        <div class="btnrow">
+          <label>Exam <select id="exSel"></select></label>
+          <button class="btn" type="button" id="exRefresh">Refresh</button>
+        </div>
+        <div id="exSummary" aria-live="polite"></div>
+        <div class="btnrow">
+          <button class="btn primary" type="button" id="exMark">Mark present</button>
+          <button class="btn" type="button" id="exReport">Show report</button>
+        </div>
+        <p style="margin:14px 0 0"><button class="btn ghost" type="button" id="exUnlink">Remove the exam records from this day's report</button></p>
+      </div>
+      <p><button class="btn" type="button" id="exBack">&larr; Back to roll call</button></p>
+    </div>
   </section>
 </main>
 
@@ -256,6 +296,7 @@
 </footer>
 <div class="toast" id="toast" role="status" aria-live="polite"></div>
 
+<script src="../final/config.js?v=20261215"></script>
 <script>
 const ROSTER_KEY = 'rollcall:rosters';
 const SOURCE_KEY = 'rollcall:source';   // 'builtin:<version>' or 'file'
@@ -281,7 +322,7 @@ let present = new Set();
 let sortBy = 'no';
 
 const key = () => `rollcall:v1:${cls.section}:${date}`;
-function load(){ const v = store.get(key()); present = new Set(v ? JSON.parse(v) : []); }
+function load(){ const v = store.get(key()); present = new Set(v ? JSON.parse(v) : []); loadExam(); }
 function save(){ present.size ? store.set(key(), JSON.stringify([...present])) : store.del(key()); }
 
 // One card per group, in the order the groups first appear on the sheet, with
@@ -357,7 +398,7 @@ function resultTable(list, action){
     ? s => `<button type="button" class="undo" data-present="${s.id}"><span class="long">Mark </span>present</button>`
     : s => `<button type="button" class="undo" data-absent="${s.id}"><span class="long">Mark </span>absent</button>`;
   return `<table class="abs"><thead><tr><th class="n">No.</th><th class="sid">Student ID</th><th>Name</th><th class="g">Group</th><th class="act"></th></tr></thead><tbody>
-    ${list.map(s => `<tr><td class="n">${s.no}</td><td class="sid">${s.id}</td><td class="nmc">${s.name ? esc(s.name) : '<em>Name not on enrollment list</em>'}</td><td class="g">${esc(groupLabel(s.g))}</td>
+    ${list.map(s => `<tr><td class="n">${s.no}</td><td class="sid">${s.id}</td><td class="nmc">${s.name ? esc(s.name) : '<em>Name not on enrollment list</em>'}${examTag(s)}</td><td class="g">${esc(groupLabel(s.g))}</td>
       <td>${btn(s)}</td></tr>`).join('')}
     </tbody></table>`;
 }
@@ -372,13 +413,22 @@ function renderAbsent(){
   $('#presTitle').textContent = `Present: ${plist.length}`;
   $('#presList').innerHTML = plist.length ? resultTable(plist, 'absent') : `<p class="note">No one is marked present.</p>`;
   $('#copyBtn').disabled = !list.length;
+  if (exLink) $('#absSub').textContent += ` · ${exLink.title || exLink.exam}: ${Object.keys(exLink.st).length} on this list took it`;
+  const extra = exLink ? exLink.extra : [];
+  $('#exExtra').innerHTML = extra.length ? `<div class="reshead"><h2>Took the exam, not on this list: ${extra.length}</h2></div>
+    <table class="abs"><thead><tr><th class="sid">Student ID</th><th>Name</th><th class="act">Exam</th></tr></thead><tbody>
+    ${extra.map(a => `<tr><td class="sid">${esc(a.id)}</td><td class="nmc">${esc(a.name)}</td><td>${esc(EXAM_LABEL[a.status] || a.status)}</td></tr>`).join('')}
+    </tbody></table>` : '';
 }
 
-function showView(absent){
+let view = 'roll';
+// which: 'roll', 'absent' (also true) or 'exam'
+function showView(which){
+  view = which === true ? 'absent' : which || 'roll';
   $('#setupView').hidden = true; $('#metaRow').hidden = false; $('#tabs').hidden = false; $('#menuBtn').hidden = false;
-  $('#rollView').hidden = absent; $('#absentView').hidden = !absent;
-  $('#actRoll').hidden = absent; $('#actAbs').hidden = !absent;
-  if (absent) renderAbsent(); else renderRoll();
+  $('#rollView').hidden = view !== 'roll'; $('#absentView').hidden = view !== 'absent'; $('#examView').hidden = view !== 'exam';
+  $('#actRoll').hidden = view !== 'roll'; $('#actAbs').hidden = view !== 'absent';
+  if (view === 'absent') renderAbsent(); else if (view === 'exam') renderExam(); else renderRoll();
   window.scrollTo(0,0);
 }
 
@@ -475,7 +525,7 @@ const isStandalone = () => window.navigator.standalone === true || matchMedia('(
 const isIOS = () => /iP(hone|ad|od)/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
 function showSetup(){
   $('#setupView').hidden = false;
-  $('#rollView').hidden = true; $('#absentView').hidden = true;
+  $('#rollView').hidden = true; $('#absentView').hidden = true; $('#examView').hidden = true;
   $('#actRoll').hidden = true; $('#actAbs').hidden = true;
   $('#metaRow').hidden = true; $('#tabs').hidden = true; $('#menuBtn').hidden = true;
   $('#installHint').hidden = !(isIOS() && !isStandalone());
@@ -509,7 +559,7 @@ $('#wipeBtn').addEventListener('click', () => {
 $('#tabs').addEventListener('click', e => {
   const b = e.target.closest('.tab'); if (!b) return;
   cls = CLASSES.find(c => c.section === b.dataset.sec); store.set('rollcall:class', cls.section);
-  load(); renderTabs(); showView(false);
+  load(); renderTabs(); showView(view === 'exam' ? 'exam' : 'roll');
 });
 $('#groups').addEventListener('click', e => {
   const st = e.target.closest('.st'), all = e.target.closest('.allbtn');
@@ -523,7 +573,7 @@ $('#groups').addEventListener('click', e => {
     save(); refreshGroup(g.name); updateCount();
   }
 });
-$('#date').addEventListener('change', e => { date = e.target.value || today(); e.target.value = date; load(); showView(false); });
+$('#date').addEventListener('change', e => { date = e.target.value || today(); e.target.value = date; load(); showView(view === 'exam' ? 'exam' : 'roll'); });
 $('#showAbsent').addEventListener('click', () => showView(true));
 $('#backBtn').addEventListener('click', () => showView(false));
 $('#resetBtn').addEventListener('click', () => {
@@ -543,9 +593,14 @@ $('#absentView').addEventListener('click', e => {
 function csvCell(v){ v = String(v); return /[",\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v; }
 function resultCSV(){
   const rows = [['Date', 'Section', 'Status', 'No.', 'Student ID', 'Name', 'Group']];
-  const add = (list, status) => list.forEach(s =>
-    rows.push([date, cls.section, status, s.no, s.id, s.name || '(name not on enrollment list)', groupLabel(s.g)]));
+  if (exLink) rows[0].push('Exam: ' + exLink.exam);
+  const add = (list, status) => list.forEach(s => {
+    const r = [date, cls.section, status, s.no, s.id, s.name || '(name not on enrollment list)', groupLabel(s.g)];
+    if (exLink) r.push(exLink.st[s.id] || 'not taken');
+    rows.push(r);
+  });
   add(absentList(), 'Absent'); add(presentList(), 'Present');
+  if (exLink) exLink.extra.forEach(a => rows.push([date, cls.section, 'Not on this list', '', a.id, a.name, '', a.status]));
   return '\uFEFF' + rows.map(r => r.map(csvCell).join(',')).join('\r\n') + '\r\n';
 }
 $('#saveBtn').addEventListener('click', async () => {
@@ -570,6 +625,149 @@ $('#copyBtn').addEventListener('click', async () => {
   try { await navigator.clipboard.writeText(text); }
   catch(e){ const ta = document.createElement('textarea'); ta.value = text; document.body.appendChild(ta); ta.select(); try{ document.execCommand('copy'); }catch(_){} ta.remove(); }
   toast('Absent IDs copied');
+});
+
+// ---- Final exam: who took it, from the exam server (final/final-exam.gs, address in ../final/config.js).
+// A student took the exam if they started it on the roll call's date, matched by student number.
+// What is kept for the report (per class and day): the exam's name and each matching student's status.
+const API = (window.FINAL_CONFIG || {}).api || '';
+const EXAM_LABEL = { 'submitted': 'Exam submitted', 'in progress': 'In the exam', 'paused': 'Exam paused', 'reset': 'Exam reset, not restarted' };
+const EXAM_ERR = { 'bad-pass': 'That passphrase is not right.', 'locked': 'Too many wrong passphrases. Wait 10 minutes.',
+                   'no-passphrase': 'Set a Teacher passphrase in the Settings tab of the exam Sheet first.' };
+let tpass = '';
+try { tpass = sessionStorage.getItem('final:tpass') || ''; } catch (e) {}
+let exData = null;     // the server's last answer: { exam, title, exams: [names], attempts }
+let exLink = null;     // for this class and day: { exam, title, at, st: { studentId: status }, extra: [{ id, name, status }] }
+const exKey = () => `rollcall:exam:${cls.section}:${date}`;
+function loadExam(){ try { exLink = JSON.parse(store.get(exKey()) || 'null'); } catch (e) { exLink = null; } }
+// Student numbers may differ in spaces, letter case or leading zeros (as on the exam server).
+const normId = v => { const s = String(v ?? '').replace(/\s+/g, '').toUpperCase(); return /^\d+$/.test(s) ? (s.replace(/^0+/, '') || '0') : s; };
+const dayOf = t => { const d = new Date(t); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0,10); };
+const longDay = d => new Date(d + 'T00:00').toLocaleDateString(undefined, { weekday:'short', year:'numeric', month:'short', day:'numeric' });
+
+function examTag(s){
+  if (!exLink) return '';
+  const st = exLink.st[s.id], here = present.has(s.id);
+  if (st) return `<span class="ex ${here ? 'ok' : 'bad'}">${esc(EXAM_LABEL[st] || st)}${here ? '' : ' (marked absent)'}</span>`;
+  return `<span class="ex${here ? ' bad' : ''}">No exam record${here ? ' (marked present)' : ''}</span>`;
+}
+
+let useGet = false;
+function call(body){
+  const text = JSON.stringify(body);
+  const post = () => fetch(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: text });
+  const get = () => fetch(API + '?p=' + encodeURIComponent(text) + '&t=' + Date.now(), { cache: 'no-store' });
+  const p = useGet ? get() : post().catch(() => get().then(r => { useGet = true; return r; }));
+  return p.then(r => r.text()).then(t => JSON.parse(t));
+}
+// 'review' lists any exam, attempts later reset included; it needs a passphrase of 12+ characters.
+// Otherwise 'list' gives the exam set in Settings.
+async function fetchExam(exam){
+  if (!API) throw new Error('The exam server address is missing (final/config.js).');
+  let r = await call({ a: 'teacher', pass: tpass, do: 'review', exam: exam || '' });
+  if (!r.ok && r.error === 'weak-pass') {
+    r = await call({ a: 'teacher', pass: tpass, do: 'list' });
+    if (r.ok) r.exams = [{ exam: r.exam }];
+  }
+  if (!r.ok) { const e = new Error(EXAM_ERR[r.error] || 'Server problem: ' + (r.detail || r.error)); e.code = r.error; throw e; }
+  return { exam: r.exam, title: r.title || '', exams: (r.exams || []).map(x => x.exam), attempts: r.attempts || [] };
+}
+
+// The server's attempts, for this class and day.
+function examMatch(){
+  const byId = new Map(cls.students.map(s => [normId(s.id), s]));
+  const best = new Map(), days = {};
+  for (const a of exData.attempts){
+    if (!a.started) continue;
+    const k = normId(a.id), mine = byId.has(k) || String(a.cls) === cls.section;
+    if (!mine) continue;
+    const d = dayOf(a.started);
+    if (d !== date) { (days[d] = days[d] || new Set()).add(k); continue; }
+    // A student reset and started again has two rows: keep the current one.
+    if (!best.has(k) || best.get(k).status === 'reset') best.set(k, a);
+  }
+  const st = {}, extra = [];
+  for (const [k, a] of best){
+    const s = byId.get(k);
+    if (s) st[s.id] = a.status; else extra.push({ id: String(a.id), name: String(a.name || ''), status: a.status });
+  }
+  for (const k of best.keys()) for (const d in days) days[d].delete(k);
+  const other = Object.keys(days).filter(d => days[d].size).sort().map(d => [d, days[d].size]);
+  return { exam: exData.exam, title: exData.title, at: Date.now(), st, extra, other };
+}
+
+function renderExam(){
+  $('#exLead').textContent = `${cls.section} · ${longDay(date)}. Students who started the exam on this day can be marked present, and the report shows who took it.`;
+  $('#exLogin').hidden = !!(tpass && exData);
+  $('#exResult').hidden = !exData;
+  if (!exData){ if (!API) { $('#exMsg').className = 'err'; $('#exMsg').textContent = 'The exam server address is missing (final/config.js).'; } return; }
+  $('#exSel').innerHTML = exData.exams.map(n => `<option value="${esc(n)}"${n === exData.exam ? ' selected' : ''}>${esc(n)}</option>`).join('');
+  const m = examMatch();
+  // Keep the link for the report when this day has records; a day without records keeps nothing.
+  const n = Object.keys(m.st).length;
+  if (n || m.extra.length){ exLink = { exam: m.exam, title: m.title, at: m.at, st: m.st, extra: m.extra }; store.set(exKey(), JSON.stringify(exLink)); }
+  const name = `<b>${esc(m.title || m.exam)}</b>${m.title ? ' (' + esc(m.exam) + ')' : ''}`;
+  const count = k => Object.values(m.st).filter(v => v === k).length;
+  const parts = [['submitted', 'submitted'], ['in progress', 'still in the exam'], ['paused', 'paused'], ['reset', 'reset and not restarted']]
+    .map(([k, t]) => [count(k), t]).filter(([c]) => c).map(([c, t]) => c + ' ' + t);
+  const ids = Object.keys(m.st);
+  const absentTook = cls.students.filter(s => m.st[s.id] && !present.has(s.id));
+  const presentNot = cls.students.filter(s => !m.st[s.id] && present.has(s.id));
+  const who = list => `<ul>${list.map(s => `<li>${esc(s.id)} ${esc(s.name || '')}</li>`).join('')}</ul>`;
+  let h = `<p><b>${n}</b> of the ${cls.students.length} students on this list started ${name} on ${esc(longDay(date))}${parts.length ? ': ' + parts.join(', ') : ''}.</p>`;
+  if (n){
+    h += absentTook.length ? `<p class="warn-t">${absentTook.length} of them ${absentTook.length === 1 ? 'is' : 'are'} not marked present yet.</p>` : `<p class="ok">All of them are marked present.</p>`;
+  }
+  if (presentNot.length) h += `<p class="warn-t">Marked present but no exam record: ${presentNot.length}</p>${who(presentNot)}`;
+  if (m.extra.length) h += `<p class="warn-t">Took the exam with class ${esc(cls.section)} but not on this list: ${m.extra.length}</p><ul>${m.extra.map(a => `<li>${esc(a.id)} ${esc(a.name)} (${esc(EXAM_LABEL[a.status] || a.status)})</li>`).join('')}</ul>`;
+  if (m.other.length) h += `<p class="note">Students of this class started it on other days too: ${m.other.map(([d, c]) => `<button type="button" class="datebtn" data-day="${d}">${esc(longDay(d))} (${c})</button>`).join('')}</p>`;
+  if (!n && !m.extra.length) h += `<p class="note">Nothing to link for this day. Check the date and the exam.</p>`;
+  $('#exSummary').innerHTML = h;
+  $('#exMark').hidden = !n;
+  $('#exMark').disabled = !absentTook.length;
+  $('#exMark').textContent = absentTook.length ? `Mark ${absentTook.length === n ? 'all ' + n : absentTook.length + ' more'} present` : 'All marked present';
+  $('#exReport').hidden = !n && !m.extra.length;
+  $('#exUnlink').hidden = !store.get(exKey());
+}
+
+async function getRecords(exam){
+  const msg = $('#exMsg');
+  msg.className = 'note'; msg.textContent = 'Getting the exam records…'; $('#exGo').disabled = true; $('#exRefresh').disabled = true;
+  try {
+    exData = await fetchExam(exam);
+    try { sessionStorage.setItem('final:tpass', tpass); } catch (e) {}
+    msg.textContent = '';
+  } catch (err) {
+    exData = null;
+    if (err.code === 'bad-pass' || err.code === 'locked' || err.code === 'no-passphrase') { tpass = ''; try { sessionStorage.removeItem('final:tpass'); } catch (e) {} }
+    msg.className = 'err'; msg.textContent = err instanceof TypeError || err instanceof SyntaxError ? 'Cannot reach the exam server. Check the connection and try again.' : err.message;
+  } finally { $('#exGo').disabled = false; $('#exRefresh').disabled = false; }
+  if (view === 'exam') renderExam();
+}
+
+$('#examBtn').addEventListener('click', () => { $('#exMsg').textContent = ''; showView('exam'); if (tpass && !exData) getRecords(); });
+$('#exBack').addEventListener('click', () => showView('roll'));
+$('#exReport').addEventListener('click', () => showView('absent'));
+$('#exLogin').addEventListener('submit', e => {
+  e.preventDefault();
+  tpass = $('#exPass').value; $('#exPass').value = '';
+  if (!tpass) { $('#exMsg').className = 'err'; $('#exMsg').textContent = 'Enter the passphrase.'; return; }
+  getRecords();
+});
+$('#exSel').addEventListener('change', e => getRecords(e.target.value));
+$('#exRefresh').addEventListener('click', () => getRecords(exData && exData.exam));
+$('#exMark').addEventListener('click', () => {
+  const add = cls.students.filter(s => exLink && exLink.st[s.id] && !present.has(s.id));
+  add.forEach(s => present.add(s.id)); save(); renderExam(); updateCount();
+  toast(`Marked ${add.length} present`);
+});
+$('#exUnlink').addEventListener('click', () => {
+  if (!confirm(`Remove the exam records from the ${cls.section} report of ${date}? Students marked present stay marked.`)) return;
+  store.del(exKey()); exLink = null; showView('roll'); toast('Exam records removed from this day');
+});
+$('#exSummary').addEventListener('click', e => {
+  const b = e.target.closest('[data-day]'); if (!b) return;
+  date = b.dataset.day; $('#date').value = date; load(); renderExam();
 });
 
 $('#date').value = date;
