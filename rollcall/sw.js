@@ -1,8 +1,8 @@
 // Offline cache for Roll Call. Bump VERSION whenever any cached file changes.
 // Roster and attendance data never pass through here: they live in the
 // device's local storage and are never sent to the network.
-const VERSION = 'rollcall-v6';
-const ASSETS = ['./', './index.html', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
+const VERSION = 'rollcall-v9';
+const ASSETS = ['./', './index.html', '../final/config.js?v=20261215', './manifest.webmanifest', './icon-180.png', './icon-192.png', './icon-512.png'];
 const PAGE_TIMEOUT_MS = 4000;
 
 self.addEventListener('install', e => {

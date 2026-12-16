@@ -25,6 +25,16 @@ What you can do on the teacher page, for each student: **Pause**, **Resume**, **
 - **Final and mock exams**: sign in with the Teacher passphrase. **Students** lists every student of the exam (rows taken out by **Reset** included); click one to see their paper with their answers, marked (an exam not submitted yet is marked on the page from the answers saved so far). **Paper and answers** shows each version with the correct answers and explanations, and plays the recordings. An earlier exam (not the one in Settings) needs its Exam key to show the paper; without it, the answers and marks are listed by question number.
 - Because it shows answers, the server gives them only when the Teacher passphrase is **at least 12 characters** long. The Exam key alone (the second box on the sign-in screen) opens a paper with its answers, without the students.
 
+## Exam attendance in the Roll Call app (`rollcall/`)
+
+In Roll Call, choose the class and the exam day, then press **Final exam** and type the Teacher passphrase (kept only until the app is closed).
+
+- A student counts as having taken the exam if they **started it on that day**, matched by student number (spaces, letter case and leading zeros do not matter). A student whose exam was reset counts too.
+- **Mark present** ticks everyone who took it. Marks can still be changed by hand.
+- The report (**Show absent**, and the saved CSV) then shows each student's exam status (submitted, in the exam, paused, reset), and flags anyone marked absent who took the exam, or marked present with no exam record. Students who took it with this class but are not on its roll call list are listed separately.
+- With a passphrase of 12 characters or more, any exam can be chosen (as in the preview page), and reset rows count. With a shorter one, only the exam in Settings, without reset rows.
+- Students of the class who started the exam on other days are shown as dates; press one to go to that day.
+
 ## Moving a student to another computer
 
 1. Press **Pause** on the student's row. Their clock stops. If their computer still works, wait until the row says **answers saved**.
@@ -165,6 +175,7 @@ The server runs on stand-ins for the Google services, so everything can be teste
 node final/tools/test/api.mjs          # the server: marking, PIN, pause and move, time, reopen, reset, roster
 node final/tools/test/e2e.mjs          # the pages in Chromium (needs Playwright): the whole flow above
 node final/tools/test/preview.mjs      # the preview page in Chromium: every quiz page, students' answers, exam papers
+node final/tools/test/rollcall.mjs     # Roll Call's Final exam link in Chromium: matching, marking present, the report and CSV
 ```
 
 The tests build the demo and a small exam with every question type into a temporary folder, with test keys.
