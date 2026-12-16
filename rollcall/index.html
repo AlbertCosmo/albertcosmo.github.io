@@ -273,7 +273,7 @@ const store = {
 };
 const esc = s => String(s).replace(/[&<>"]/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c]));
 const today = () => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0,10); };
-const groupLabel = g => /^\d+$/.test(g) ? 'Group ' + g : g;
+const groupLabel = g => g === '' ? 'No group' : /^\d+$/.test(g) ? 'Group ' + g : g;
 
 let cls = null;
 let date = today();
@@ -284,13 +284,18 @@ const key = () => `rollcall:v1:${cls.section}:${date}`;
 function load(){ const v = store.get(key()); present = new Set(v ? JSON.parse(v) : []); }
 function save(){ present.size ? store.set(key(), JSON.stringify([...present])) : store.del(key()); }
 
+// One card per group, in the order the groups first appear on the sheet, with
+// students in sheet order inside each, even where the sheet interleaves groups.
+// Students who belong to no group share one last card, "No group".
 function groupsOf(c){
-  const out = [];
+  const byName = new Map();
   for (const s of c.students){
-    let g = out[out.length - 1];
-    if (!g || g.name !== s.g){ g = {name: s.g, students: []}; out.push(g); }
-    g.students.push(s);
+    if (!byName.has(s.g)) byName.set(s.g, {name: s.g, students: []});
+    byName.get(s.g).students.push(s);
   }
+  const out = [...byName.values()];
+  const none = out.findIndex(g => g.name === '');
+  if (none >= 0) out.push(out.splice(none, 1)[0]);
   return out;
 }
 
@@ -391,7 +396,7 @@ function validate(data){
       section: c.section, title: String(c.title || ''), time: String(c.time || ''), room: String(c.room || ''),
       students: c.students.map((s, i) => {
         if (!s || !s.id) throw new Error('A student in ' + c.section + ' has no ID.');
-        return { no: Number(s.no) || i + 1, g: String(s.g ?? ''), id: String(s.id), name: String(s.name || '') };
+        return { no: Number(s.no) || i + 1, g: String(s.g ?? '').trim(), id: String(s.id), name: String(s.name || '') };
       })
     };
   });
