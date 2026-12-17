@@ -113,6 +113,42 @@
   @media (max-width:900px){ .pgrid{grid-template-columns:1fr} .pside{position:static; max-height:none} }
   #analysis h2{font-size:19px; margin:26px 0 8px}
   #analysis label.tick{flex-direction:row; display:flex; gap:7px; align-items:center; align-self:center; font-weight:500}
+  #analysis{--v1:#257de0; --vgood:#0aac23; --vbad:#dc3c3d; --vref:#191919}
+  @media (prefers-color-scheme: dark){ #analysis{--v1:#338ced; --vref:#efefef} }
+  .afil select{max-width:260px}
+  .tiles{display:grid; grid-template-columns:repeat(auto-fill,minmax(150px,1fr)); gap:10px; margin:14px 0}
+  .tile{background:var(--card); border:1px solid var(--rule); border-radius:10px; padding:10px 12px}
+  .tile b{display:block; font-size:22px; font-weight:650; font-variant-numeric:tabular-nums}
+  .tile span{font-size:13px; color:var(--faint)}
+  .grid2{display:grid; grid-template-columns:repeat(auto-fit,minmax(420px,1fr)); gap:14px}
+  figure.ch{margin:14px 0; background:var(--card); border:1px solid var(--rule); border-radius:10px; padding:12px 14px; min-width:0}
+  figure.ch figcaption{font-weight:650; font-size:15px; margin:0 0 8px}
+  .hb{display:flex; flex-direction:column; gap:3px}
+  .hr{display:grid; grid-template-columns:minmax(90px,38%) 1fr 92px; gap:8px; align-items:center; font-size:13.5px; padding:2px 0}
+  .hr:hover{background:var(--bg)}
+  .hl{overflow:hidden; text-overflow:ellipsis; white-space:nowrap; color:var(--mute)}
+  .ht{position:relative; height:12px}
+  .ht i{position:absolute; left:0; top:0; bottom:0; background:var(--v1); border-radius:0 4px 4px 0; min-width:1px}
+  .ht i.good{background:var(--vgood)}
+  .ht b.ref{position:absolute; top:-3px; bottom:-3px; width:2px; margin-left:-1px; background:var(--vref)}
+  .hv{font-variant-numeric:tabular-nums; color:var(--ink); text-align:right}
+  .sv{overflow-x:auto}
+  .sv svg{display:block; max-width:none}
+  .sv .grid{stroke:var(--rule); stroke-width:1}
+  .sv .ax{fill:var(--faint); font-size:11px; font-family:inherit}
+  .sv .bar{fill:var(--v1)}
+  .sv .hit{fill:transparent}
+  .sv .mk:hover .bar{opacity:.8}
+  .sv .ok, .leg .ok{fill:var(--vgood)}
+  .sv .no, .leg .no{stroke:var(--vbad); stroke-width:2.2; fill:none}
+  .sv .na, .leg .na{fill:var(--faint)}
+  .leg{display:flex; gap:16px; font-size:13px; color:var(--mute); margin:0 0 6px}
+  .leg span{display:inline-flex; gap:6px; align-items:center}
+  .leg .sw{display:inline-block; width:14px; height:10px; background:var(--v1); border-radius:0 3px 3px 0}
+  .leg .sw.ref{width:2px; height:14px; background:var(--vref); border-radius:0}
+  .tw{overflow-x:auto}
+  .qtext{font-size:16px; margin:0 0 4px}
+  .atip{position:fixed; z-index:50; max-width:360px; white-space:pre-line; pointer-events:none; background:var(--ink); color:var(--bg); font-size:13px; line-height:1.4; padding:7px 10px; border-radius:7px; box-shadow:0 4px 14px rgba(0,0,0,.2)}
   #analysis label.tick input{width:auto; margin:0}
   .ascroll{overflow-x:auto}
   table.an{font-size:14px}
@@ -225,17 +261,11 @@
       <h1>Exam analysis</h1>
       <p class="sub">Which questions and passages were hard or easy, and how students worked: time on each question and passage, the order of answers,
         changes, highlights and highlighted words, scrolling, and the use of the recordings. It uses the marks and answers of the exam, and the activity
-        record of the exam page (from 18 December; students agree to it before they start). Downloads are CSV files for Excel, R or SPSS.</p>
+        record of the exam page (from 18 December; students agree to it before they start). Choose a class, a version, a student, a passage or recording,
+        a question type or a question; hover over a chart for its numbers. <b>Download all data</b> gives everything collected for the exam (CSV files for Excel, R or SPSS, the raw data, and a codebook).</p>
       <div class="panel row noprint">
         <label>Exam <select id="aexam"></select></label>
-        <label>Version <select id="aver"><option value="">All versions</option></select></label>
         <button type="button" id="aload">Read again</button>
-        <label class="fine tick"><input type="checkbox" id="anon"> Downloads without names (students as S001, S002&hellip;)</label>
-        <span style="flex-basis:100%"></span>
-        <button type="button" class="alt" data-csv="rows">Download: one row per student and question</button>
-        <button type="button" class="alt" data-csv="events">Download: events</button>
-        <button type="button" class="alt" data-csv="paras">Download: time on each paragraph</button>
-        <button type="button" class="alt" data-csv="segs">Download: recordings, 5 seconds at a time</button>
       </div>
       <p class="upd" id="astat"></p>
       <div id="aout" class="ascroll"></div>
@@ -483,11 +513,11 @@
   all('.tabs button').forEach(function (b) { b.addEventListener('click', function () { tab(b.dataset.tab); }); });
 
   // ---------- exam analysis (assets/exam-analysis.js): the "review" request with the activity records
-  var AN = { exam: '', model: null, busy: 0 };
+  var AN = { exam: '', shown: false, busy: 0 };
   function analysis(again) {
     var X = window.ExamAnalysis;
     if (!X) { $('#astat').textContent = 'The analysis script could not be loaded. Reload the page.'; return; }
-    if (AN.model && !again) return;
+    if (AN.shown && !again) return;
     var exam = $('#aexam').value || AN.exam || (data && data.exam) || '', mine = ++AN.busy;
     $('#astat').textContent = 'Reading the answers and activity records of ' + (exam || 'the exam') + '\u2026';
     call({ a: 'teacher', pass: pass, do: 'review', exam: exam, act: 1 }).then(function (r) {
@@ -502,38 +532,21 @@
       var sel = $('#aexam');
       sel.innerHTML = (r.exams || []).map(function (x) { return '<option value="' + esc(x.exam) + '">' + esc(x.exam) + (x.exam === r.current ? ' (in Settings)' : '') + ' \u00b7 ' + x.rows + ' rows</option>'; }).join('');
       sel.value = r.exam;
-      var list = (r.attempts || []).map(function (a) { a.exam = r.exam; return a; });
-      AN.model = X.compute(list);
-      var vers = list.map(function (a) { return a.ver; }).filter(function (v, i, a2) { return v && a2.indexOf(v) === i; }).sort();
-      var vs = $('#aver'), was = vs.value;
-      vs.innerHTML = '<option value="">All versions</option>' + vers.map(function (v) { return '<option>' + esc(v) + '</option>'; }).join('');
-      vs.value = vers.indexOf(was) > -1 ? was : '';
-      var acts = list.filter(function (a) { return a.act; }).length;
-      $('#astat').innerHTML = esc(r.exam) + ': ' + list.length + ' rows, ' + acts + ' with an activity record. Read at ' + tpe(Date.now()) + '.' +
+      var list = r.attempts || [], acts = list.filter(function (a) { return a.act; }).length;
+      var stat = esc(r.exam) + ': ' + list.length + ' rows, ' + acts + ' with an activity record. Read at ' + tpe(Date.now()) + '.' +
         (r.acts ? '' : ' <b>The exam server is older and sends no activity records: update final-exam.gs (see the README).</b>');
-      drawAnalysis();
+      // The paper (with the key the server gave): question types, texts and correct answers. Without it, the rest still shows.
+      var paper = /^[0-9a-f]{64}$/.test(r.key || '') ? openE(r.exam, r.key).then(X.paperMeta, function () { return null; }) : Promise.resolve(null);
+      paper.then(function (meta) {
+        if (mine !== AN.busy) return;
+        $('#astat').innerHTML = stat + (meta ? '' : ' The paper could not be opened, so question types and texts are not shown.');
+        try { X.mount($('#aout'), r, meta || {}); AN.shown = true; }
+        catch (e) { $('#aout').innerHTML = '<p class="alert">The analysis could not be drawn (' + esc(e && e.message || e) + ').</p>'; }
+      });
     }, function () { if (mine === AN.busy) $('#astat').textContent = 'Cannot reach the exam server. Press Read again.'; });
   }
-  function drawAnalysis() { if (AN.model) $('#aout').innerHTML = window.ExamAnalysis.render(AN.model, $('#aver').value); }
-  $('#aexam').addEventListener('change', function () { AN.model = null; analysis(true); });
-  $('#aver').addEventListener('change', drawAnalysis);
+  $('#aexam').addEventListener('change', function () { analysis(true); });
   $('#aload').addEventListener('click', function () { analysis(true); });
-  all('#analysis [data-csv]').forEach(function (b) {
-    b.addEventListener('click', function () {
-      if (!AN.model) return;
-      var ver = $('#aver').value, rows = AN.model[b.dataset.csv].filter(function (r) { return !ver || r.ver === ver; });
-      if ($('#anon').checked) {
-        var codes = {}, n = 0;
-        AN.model.students.forEach(function (s) { if (!codes[s.id]) codes[s.id] = 'S' + ('00' + (++n)).slice(-3); });
-        rows = rows.map(function (r) { var o = {}; Object.keys(r).forEach(function (k) { o[k] = k === 'name' ? '' : k === 'id' ? codes[r.id] || '' : r[k]; }); return o; });
-      }
-      var name = { rows: 'questions', events: 'events', paras: 'paragraphs', segs: 'recordings' }[b.dataset.csv];
-      var blob = new Blob([window.ExamAnalysis.csv(rows)], { type: 'text/csv;charset=utf-8' }), u = URL.createObjectURL(blob), a = document.createElement('a');
-      a.href = u; a.download = AN.exam + (ver ? '-' + ver : '') + '-' + name + '.csv';
-      document.body.appendChild(a); a.click();
-      setTimeout(function () { URL.revokeObjectURL(u); a.remove(); }, 1000);
-    });
-  });
 
   // ---------- links
   // The path of a link on this site ('84202/reading-quiz-14.html', 'final/'), or null. A link to the live site counts
