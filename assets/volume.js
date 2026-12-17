@@ -9,13 +9,11 @@
  * there the panel says to use the volume buttons on the side of the device instead, which also
  * keeps the student on the page.
  *
- * Load at the end of <body>, after the player.
+ * Load at the end of <body>, after the player. A page that makes its players later (the final exam)
+ * calls window.addVolumeControl(audio) for each one once it is shown.
  */
 (function () {
   'use strict';
-  var players = [].slice.call(document.querySelectorAll('.aud audio'));
-  if (!players.length) return;
-
   var KEY = 'quiz-volume';
   // Can this browser set the volume? (iOS Safari ignores it and always reports 1.)
   var settable = (function () {
@@ -23,40 +21,70 @@
     catch (e) { return false; }
   })();
 
-  var css = document.createElement('style');
-  css.textContent =
-    '.vol{display:flex;flex-wrap:wrap;align-items:center;gap:12px 14px;margin-top:12px;padding:12px 14px;' +
-      'border:2px solid var(--accent,#6b1723);border-radius:12px;background:var(--card,#fff)}' +
-    '.vol .vbtn{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:56px;height:56px;padding:0;' +
-      'border-radius:50%;border:2px solid var(--accent,#6b1723);background:var(--accent,#6b1723);color:#fff;cursor:pointer}' +
-    '.vol .vbtn svg{width:34px;height:34px;display:block}' +
-    '.vol .vbtn.off{background:transparent;color:var(--accent,#6b1723)}' +
-    '.vol .vbtn:focus-visible,.vol .vstep:focus-visible{outline:3px solid var(--accent,#6b1723);outline-offset:3px}' +
-    '.vol .vmid{flex:1 1 160px;min-width:0}' +
-    '.vol .vlab{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:0 0 6px;font-size:17px;font-weight:700;color:var(--ink,#111)}' +
-    '.vol .vpct{font-variant-numeric:tabular-nums;color:var(--accent,#6b1723);font-size:20px}' +
-    '.vol .vtip{margin:6px 0 0;font-size:14.5px;line-height:1.4;color:var(--faint,#666);font-weight:500}' +
-    '.vol input[type=range]{-webkit-appearance:none;appearance:none;display:block;width:100%;height:36px;margin:0;background:transparent;cursor:pointer;touch-action:none}' +
-    '.vol input[type=range]:focus{outline:none}' +
-    '.vol input[type=range]:focus-visible{outline:3px solid var(--accent,#6b1723);outline-offset:2px;border-radius:8px}' +
-    '.vol input[type=range]::-webkit-slider-runnable-track{height:12px;border-radius:6px;' +
-      'background:linear-gradient(to right,var(--accent,#6b1723) var(--p,100%),var(--rule,#ddd) var(--p,100%))}' +
-    '.vol input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:30px;height:30px;margin-top:-9px;border-radius:50%;' +
-      'background:var(--card,#fff);border:4px solid var(--accent,#6b1723);box-shadow:0 1px 4px rgba(0,0,0,.25)}' +
-    '.vol input[type=range]::-moz-range-track{height:12px;border-radius:6px;background:var(--rule,#ddd)}' +
-    '.vol input[type=range]::-moz-range-progress{height:12px;border-radius:6px;background:var(--accent,#6b1723)}' +
-    '.vol input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;background:var(--card,#fff);' +
-      'border:4px solid var(--accent,#6b1723);box-shadow:0 1px 4px rgba(0,0,0,.25)}' +
-    '.vol .vstep{flex:0 0 auto;width:52px;height:52px;padding:0;font:inherit;font-size:30px;font-weight:700;line-height:1;' +
-      'border-radius:10px;border:2px solid var(--rule,#ddd);background:var(--bg,#fafafa);color:var(--ink,#111);cursor:pointer}' +
-    '.vol .vstep:disabled{opacity:.4;cursor:default}' +
-    '.vol .vsteps{display:flex;gap:8px}' +
-    '.vol.ios .vbtn{cursor:default}' +
-    '.vol.ios p{flex:1 1 180px;margin:0;font-size:17px;line-height:1.45;color:var(--ink,#111)}' +
-    '.vol.ios p b{color:var(--accent,#6b1723)}' +
-    '@media (prefers-color-scheme: dark){.vol .vbtn:not(.off){color:#141414}}' +
-    '@media (max-width:480px){.vol .vsteps{width:100%;justify-content:space-between}.vol .vstep{flex:1 1 0;width:auto}}';
-  document.head.appendChild(css);
+  var styled = false, players = [], count = 0;
+  function addStyle() {
+    if (styled) return;
+    styled = true;
+    var css = document.createElement('style');
+    css.textContent =
+      '.vol{display:flex;flex-wrap:wrap;align-items:center;gap:12px 14px;margin-top:12px;padding:12px 14px;' +
+        'border:2px solid var(--accent,#6b1723);border-radius:12px;background:var(--card,#fff)}' +
+      '.vol .vbtn{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;width:56px;height:56px;padding:0;' +
+        'border-radius:50%;border:2px solid var(--accent,#6b1723);background:var(--accent,#6b1723);color:#fff;cursor:pointer}' +
+      '.vol .vbtn svg{width:34px;height:34px;display:block}' +
+      '.vol .vbtn.off{background:transparent;color:var(--accent,#6b1723)}' +
+      '.vol .vbtn:focus-visible,.vol .vstep:focus-visible{outline:3px solid var(--accent,#6b1723);outline-offset:3px}' +
+      '.vol .vmid{flex:1 1 160px;min-width:0}' +
+      '.vol .vlab{display:flex;justify-content:space-between;align-items:baseline;gap:10px;margin:0 0 6px;font-size:17px;font-weight:700;color:var(--ink,#111)}' +
+      '.vol .vpct{font-variant-numeric:tabular-nums;color:var(--accent,#6b1723);font-size:20px}' +
+      '.vol .vtip{margin:6px 0 0;font-size:14.5px;line-height:1.4;color:var(--faint,#666);font-weight:500}' +
+      '.vol input[type=range]{-webkit-appearance:none;appearance:none;display:block;width:100%;height:36px;margin:0;background:transparent;cursor:pointer;touch-action:none}' +
+      '.vol input[type=range]:focus{outline:none}' +
+      '.vol input[type=range]:focus-visible{outline:3px solid var(--accent,#6b1723);outline-offset:2px;border-radius:8px}' +
+      '.vol input[type=range]::-webkit-slider-runnable-track{height:12px;border-radius:6px;' +
+        'background:linear-gradient(to right,var(--accent,#6b1723) var(--p,100%),var(--rule,#ddd) var(--p,100%))}' +
+      '.vol input[type=range]::-webkit-slider-thumb{-webkit-appearance:none;width:30px;height:30px;margin-top:-9px;border-radius:50%;' +
+        'background:var(--card,#fff);border:4px solid var(--accent,#6b1723);box-shadow:0 1px 4px rgba(0,0,0,.25)}' +
+      '.vol input[type=range]::-moz-range-track{height:12px;border-radius:6px;background:var(--rule,#ddd)}' +
+      '.vol input[type=range]::-moz-range-progress{height:12px;border-radius:6px;background:var(--accent,#6b1723)}' +
+      '.vol input[type=range]::-moz-range-thumb{width:24px;height:24px;border-radius:50%;background:var(--card,#fff);' +
+        'border:4px solid var(--accent,#6b1723);box-shadow:0 1px 4px rgba(0,0,0,.25)}' +
+      '.vol .vstep{flex:0 0 auto;width:52px;height:52px;padding:0;font:inherit;font-size:30px;font-weight:700;line-height:1;' +
+        'border-radius:10px;border:2px solid var(--rule,#ddd);background:var(--bg,#fafafa);color:var(--ink,#111);cursor:pointer}' +
+      '.vol .vstep:disabled{opacity:.4;cursor:default}' +
+      '.vol .vsteps{display:flex;gap:8px}' +
+      '.vol.ios .vbtn{cursor:default}' +
+      '.vol.ios p{flex:1 1 180px;margin:0;font-size:17px;line-height:1.45;color:var(--ink,#111)}' +
+      '.vol.ios p b{color:var(--accent,#6b1723)}' +
+      '@media (prefers-color-scheme: dark){.vol .vbtn:not(.off){color:#141414}}' +
+      // Below 1100px the player stays pinned above the questions while the student scrolls (quiz pages and
+      // the final exam), so the panel is kept short there: no tip (the line under the player says it),
+      // smaller buttons, and the slider beside them (on phones: − slider + under the label).
+      '@media (max-width:1099px){' +
+        '.vol:not(.ios){display:grid;grid-template-columns:auto minmax(0,1fr) auto;align-items:center;gap:2px 12px;padding:8px 12px;margin-top:10px}' +
+        '.vol .vmid{display:contents}' +
+        '.vol:not(.ios) .vbtn{grid-column:1;grid-row:1/span 2;width:46px;height:46px}' +
+        '.vol .vbtn svg{width:28px;height:28px}' +
+        '.vol .vlab{grid-column:2;grid-row:1;margin:0;font-size:15px}' +
+        '.vol .vpct{font-size:17px}' +
+        '.vol input[type=range]{grid-column:2;grid-row:2;height:30px}' +
+        '.vol .vtip{display:none}' +
+        '.vol .vsteps{grid-column:3;grid-row:1/span 2;gap:6px}' +
+        '.vol .vstep{width:46px;height:46px;font-size:26px}' +
+        '.vol.ios{gap:10px;padding:8px 12px;margin-top:10px}' +
+        '.vol.ios .vbtn{width:40px;height:40px}' +
+        '.vol.ios p{font-size:15px;line-height:1.4}' +
+      '}' +
+      '@media (max-width:480px){' +
+        '.vol:not(.ios){row-gap:6px}' +
+        '.vol:not(.ios) .vbtn{grid-row:1}' +
+        '.vol .vlab{grid-column:2/-1}' +
+        '.vol .vsteps{display:contents}' +
+        '.vol .vstep[data-d="-10"]{grid-column:1;grid-row:2}' +
+        '.vol .vstep[data-d="10"]{grid-column:3;grid-row:2}' +
+      '}';
+    document.head.appendChild(css);
+  }
 
   // Speaker icon: 0 = muted (with a cross), 1 = low (one wave), 2 = loud (two waves).
   function icon(level) {
@@ -72,7 +100,10 @@
   }
   function remember(v) { try { localStorage.setItem(KEY, String(v)); } catch (e) {} }
 
-  players.forEach(function (au, i) {
+  function attach(au) {
+    if (!au || players.indexOf(au) > -1) return;   // once per player
+    players.push(au);
+    addStyle();
     var box = document.createElement('div');
     box.className = 'vol';
 
@@ -84,7 +115,7 @@
       return;
     }
 
-    var id = 'vol-' + i;
+    var id = 'vol-' + (count++);
     box.setAttribute('role', 'group');
     box.setAttribute('aria-label', 'Volume');
     box.innerHTML =
@@ -135,10 +166,17 @@
       else au.muted = true;
       show();
     });
-    au.addEventListener('volumechange', function () {   // the player's own control
-      if (!au.muted) remember(au.volume);
+    au.addEventListener('volumechange', function () {   // this panel, or the player's own control
+      if (!au.muted) {
+        remember(au.volume);
+        // The same level for every recording on the page (the final exam has more than one).
+        players.forEach(function (o) { if (o !== au && Math.abs(o.volume - au.volume) > 0.001) o.volume = au.volume; });
+      }
       show();
     });
     show();
-  });
+  }
+
+  window.addVolumeControl = attach;
+  [].forEach.call(document.querySelectorAll('.aud audio'), attach);
 })();
