@@ -18,12 +18,20 @@
  *     Wise & Ma, 2012), a common sign of a guess without effort;
  *   reliability: Cronbach's alpha of each section of each version (KR-20 when every question has one mark);
  *   recordings: the seconds heard of each 5-second segment, as "times heard" (1 = heard once), and the share of
- *     students who heard it again (more than 1.25 times); and for each question, where the recording was at the answer.
+ *     students who heard it again (more than 1.25 times); and for each question, where the recording was at the answer;
+ *   answer changes by direction (choice questions): each answer the question had, in order, judged as the server marks
+ *     it: wrong to right, right to wrong, wrong to another wrong (the "first instinct" question: Kruger, Wirtz & Miller,
+ *     2005); and, for each question, the students whose first answer was wrong and the final one right, or the reverse;
+ *   listening preview: seconds from the part opening to the first play of its recording, and answers given before it
+ *     (question preview: Sherman, 1997);
+ *   reading: the paragraph at the top of the screen when a question was first answered (from the scroll path).
+ * These come from the record as it is: they need no change to the exam page, and apply to exams already taken.
  */
 (function () {
   'use strict';
 
   var MIN_N = 5, SEG_S = 5;                       // reliability and discrimination need at least this many students
+  var PATH_MAX = 150;                             // the most rows of a scroll path (final/activity.js)
   function nk(n) { return String(n == null ? '' : n).trim().replace(/[\u2013\u2014]/g, '-').replace(/\s+/g, ''); }
   function natural(a, b) { return String(a).localeCompare(String(b), 'en', { numeric: true }); }
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -58,6 +66,14 @@
   function sectionOf(title) { return String(title || '').split(':')[0].replace(/\s*\d+$/, '').trim(); }
   function tabOf(uid) { return String(uid || '').split('-')[0]; }
   function valText(v) { return v == null ? '' : [].concat(v).join(','); }
+  // Is an answer right, as the exam server marks it (final-exam.gs, grade)? For choice questions only: a typed answer is
+  // recorded a word at a time (activity.js), so its earlier states are not whole answers. null when the paper is not open.
+  function setOf(v) { return [].concat(v).map(function (x) { return String(x).trim(); }).filter(String).sort().join(','); }
+  function choiceRight(mq, v) {
+    if (!mq || !mq.t || mq.t === 'gap' || mq.ans == null || v == null || v === '') return null;
+    if (mq.t === 'multi') return setOf(String(v).split(',')) === setOf(mq.ans);
+    return String(v).trim() === String(mq.ans).trim();
+  }
 
   // The records of the student's computers as one: times become epoch ms.
   function merge(act) {
@@ -140,6 +156,25 @@
         });
       var hl = {};
       M.ev.forEach(function (e) { if (e.kind === 'h') hl[e.e[2]] = (hl[e.e[2]] || 0) + 1; });
+      // The answers each question had, in order (a blank in between is left out), and the first play of each recording.
+      var vpath = {}, firstPlay = {};
+      M.ev.forEach(function (e) {
+        if (e.kind === 'p' && firstPlay[e.e[2]] == null) firstPlay[e.e[2]] = e.at;
+        if (e.kind !== 'a' || e.e[3] == null || e.e[3] === '') return;
+        var pv = vpath[nk(e.e[2])] || (vpath[nk(e.e[2])] = []), v = String(e.e[3]);
+        if (pv[pv.length - 1] !== v) pv.push(v);
+      });
+      // The paragraph at the top of the screen at a moment (the scroll path), counted from 1. The path has its first row a
+      // second after the passage is shown, and stops at PATH_MAX rows (activity.js): before the first row, or after the
+      // last row of a full path, it is not known.
+      var inView = function (u, t) {
+        var p = M.path[u], hit = null;
+        if (!p || !p.length || t == null || (p.length >= PATH_MAX && t > p[p.length - 1][0])) return null;
+        for (var i = 0; i < p.length && p[i][0] <= t; i++) hit = p[i][1];
+        return hit == null ? null : hit + 1;
+      };
+      // A record shortened on the computer lost its oldest events (and the scroll paths): no first answers then.
+      var whole = M.devs.length > 0 && !M.cut, dirs = [0, 0, 0], anyDir = false;
 
       var keys = Object.keys(res).length ? Object.keys(res) : Object.keys(M.q).concat(Object.keys(ans)).filter(function (k, i, all) { return all.indexOf(k) === i; });
       keys.sort(natural);
@@ -159,6 +194,26 @@
           part_s: u ? M.sec[tabOf(u)] || 0 : null, part_highlights: u ? hl[u] || 0 : null,
           recording_at_answer_s: apos[k] != null ? apos[k] : null, answered_while_playing: aplay[k] != null ? aplay[k] : null, rapid: null
         };
+        // Answer changes by direction (wrong to right, right to wrong, wrong to another wrong), from the first answer on.
+        var pv = whole ? vpath[k] || [] : [], ok = pv.map(function (v) { return choiceRight(mq, v); }), dir = null;
+        if (pv.length && ok[0] != null) {
+          dir = [0, 0, 0];
+          for (var i = 1; i < ok.length; i++) dir[ok[i - 1] ? 1 : ok[i] ? 0 : 2]++;
+          anyDir = true; dirs[0] += dir[0]; dirs[1] += dir[1]; dirs[2] += dir[2];
+        }
+        var listen = !!(u && M.aud[u]), fp = listen && whole ? firstPlay[u] : null;
+        row.first_answer = pv.length ? pv[0] : '';
+        row.first_answer_right = dir ? (ok[0] ? 1 : 0) : null;
+        row.answer_path = pv.slice(0, 8).join(' > ') + (pv.length > 8 ? ' > \u2026' : '');
+        row.wrong_to_right = dir ? dir[0] : null;
+        row.right_to_wrong = dir ? dir[1] : null;
+        row.wrong_to_wrong = dir ? dir[2] : null;
+        // Listening: seconds from the part opening to the first play (time to read the questions first), and an answer
+        // given before the recording was first played.
+        row.recording_preview_s = listen && fp != null && M.pf[u] != null ? round(Math.max(0, fp - M.pf[u]) / 1000, 0) : null;
+        row.answered_before_first_play = listen && whole && q.first != null ? (fp == null || q.first < fp ? 1 : 0) : null;
+        // Reading: the paragraph at the top of the screen when the question was first answered.
+        row.paragraph_in_view_at_answer = !listen && whole ? inView(u, q.first) : null;
         rows.push(row);
         if (!done || a.reset) return;
         var key = a.ver + '|' + k, it = byItem[key] || (byItem[key] = { ver: a.ver, item: k, part: u, rows: [], totals: [] });
@@ -169,7 +224,7 @@
       // Parts: time, highlights, scroll path, paragraphs, recordings.
       if (M.devs.length && done && !a.reset) Object.keys(M.parts).forEach(function (u) {
         var P = byPart[a.ver + '|' + u] || (byPart[a.ver + '|' + u] = { ver: a.ver, part: u, n: 0, secs: [], hl: [], un: [], users: 0, back: [],
-          cover: [], para: [], phl: [], words: {}, aud: [], scores: [], seg: [], alen: 0 });
+          cover: [], para: [], phl: [], words: {}, aud: [], scores: [], seg: [], alen: 0, prev: [] });
         P.n++;
         P.secs.push(M.sec[tabOf(u)] || 0);
         var h = M.ev.filter(function (e) { return e.kind === 'h' && e.e[2] === u; });
@@ -193,6 +248,7 @@
           });
         }
         if (M.aud[u]) P.aud.push(M.aud[u]);
+        if (M.aud[u] && whole) P.prev.push(firstPlay[u] != null && M.pf[u] != null ? round(Math.max(0, firstPlay[u] - M.pf[u]) / 1000, 0) : null);
         // The recording, segment by segment: every student with a record counts, 0 for a segment not heard.
         if (M.aud[u]) {
           var len = M.alen[u] || 0, sg = M.seg[u] || [], nseg = Math.max(sg.length, Math.ceil(len / SEG_S));
@@ -227,11 +283,16 @@
         id: a.id, name: a.name, cls: a.cls, ver: a.ver, status: a.reset ? 'reset' : a.status, score: a.score, outOf: a.outOf, used: a.used,
         pct: a.outOf ? round(a.score / a.outOf, 3) : null, start: start, ev: M.ev, seg: M.seg, alen: M.alen, para: M.para, sec: M.sec, parts: M.parts,
         devices: M.devs.length, run: M.run, idle: M.idle, agreed: M.agreed, cut: M.cut,
-        hl: M.ev.filter(function (e) { return e.kind === 'h'; }).length, screen: M.env.length ? M.env[0].vp || '' : '', touch: M.env.some(function (e) { return e.touch > 0; })
+        hl: M.ev.filter(function (e) { return e.kind === 'h'; }).length, screen: M.env.length ? M.env[0].vp || '' : '', touch: M.env.some(function (e) { return e.touch > 0; }),
+        dirs: anyDir ? dirs : null
       });
     });
 
-    // Questions.
+    // Questions. dirN: students whose first answer was wrong and the final one right (0), or the reverse (1).
+    var dirN = function (R, w) {
+      var k = R.filter(function (r) { return r.first_answer_right != null && r.marks; });
+      return k.length ? k.filter(function (r) { return w ? r.first_answer_right === 1 && r.mark < r.marks : r.first_answer_right === 0 && r.mark >= r.marks; }).length : null;
+    };
     var items = Object.keys(byItem).map(function (key) {
       var it = byItem[key], R = it.rows, m = Math.max.apply(null, R.map(function (r) { return r.marks || 1; }));
       var sc = R.map(function (r) { return r.mark || 0; });
@@ -259,7 +320,9 @@
         apos: median(R.map(function (r) { return r.recording_at_answer_s; })),
         aplay: round(mean(R.map(function (r) { return r.answered_while_playing; })), 2),
         first: withAct.length ? round(withAct.filter(function (r) { return r.order_in_part === 1; }).length / withAct.length, 2) : null,
-        rapid: round(mean(R.map(function (r) { return r.rapid; })), 2)
+        rapid: round(mean(R.map(function (r) { return r.rapid; })), 2),
+        firstRight: round(mean(R.map(function (r) { return r.first_answer_right; })), 2),
+        w2r: dirN(R, 0), r2w: dirN(R, 1)
       };
     }).sort(function (x, y) { return natural(x.ver, y.ver) || natural(x.item, y.item); });
 
@@ -275,7 +338,7 @@
         plays: median(P.aud.map(function (a) { return a[0]; })), backs: round(mean(P.aud.map(function (a) { return a[2]; })), 1),
         seeks: round(mean(P.aud.map(function (a) { return a[3]; })), 1), heard: median(P.aud.map(function (a) { return a[4]; })),
         ended: P.aud.length ? round(P.aud.filter(function (a) { return a[5] > 0; }).length / P.aud.length, 2) : null,
-        alen: P.alen,
+        alen: P.alen, preview: median(P.prev),
         segs: P.seg.map(function (a, j) {
           return { i: j, from: j * SEG_S, times: round(mean(a), 2), again: round(a.filter(function (x) { return x > 1.25; }).length / a.length, 2),
                    qs: items.filter(function (it) { return it.ver === P.ver && it.part === P.part && it.apos != null && Math.floor(it.apos / SEG_S) === j; })
@@ -541,7 +604,8 @@
     function oneQuestion(it, R) {
       var h = '<h2>Question ' + esc(it.item) + (S.ver || !it.ver ? '' : ' (version ' + esc(it.ver) + ')') + '</h2>' +
         '<p class="qtext">' + esc(it.text || '') + '</p><p class="fine">' + esc(typeLabel(it.type)) + ' \u00b7 ' + esc(it.title || '') + (it.ans ? ' \u00b7 correct answer: <b>' + esc(it.ans) + '</b>' : '') + '</p>';
-      h += tiles([['right', pct(it.p)], ['discrimination r', num(it.r)], ['blank', pct(it.blank)], ['median time to answer', fmtS(it.tta)], ['mean changes', num(it.changes)], ['rapid answers', pct(it.rapid)]]);
+      h += tiles([['right', pct(it.p)], ['discrimination r', num(it.r)], ['blank', pct(it.blank)], ['median time to answer', fmtS(it.tta)], ['mean changes', num(it.changes)], ['rapid answers', pct(it.rapid)]].concat(it.firstRight != null ?
+        [['first answer right', pct(it.firstRight)], ['wrong \u2192 right (first to final)', num(it.w2r)], ['right \u2192 wrong (first to final)', num(it.r2w)]] : []));
       h += '<div class="grid2">' + hbars('Answers given', it.dist.map(function (d) { return { label: d.v + (d.ok ? ' \u2713' : ''), value: d.n, text: d.n + ' (' + pct(d.n / it.n) + ')', cls: d.ok ? 'good' : '' }; }));
       var t = R.map(function (r) { return r.time_to_answer_s; }).filter(function (x) { return x != null; }), b = [];
       var top = Math.max.apply(null, t.concat([10])), w = Math.max(5, Math.ceil(top / 10 / 5) * 5);
@@ -638,18 +702,20 @@
       var stud = F.students.map(function (s) {
         return { exam: review.exam, id: s.id, name: s.name, cls: s.cls, ver: s.ver, status: s.status, score: s.score, outOf: s.outOf, pct: s.pct, used_min: s.used,
                  active_s: s.run, idle_s: s.idle, highlights: s.hl, computers: s.devices, window: s.screen, touch: s.touch ? 1 : 0,
-                 agreed: s.agreed ? new Date(s.agreed).toISOString() : '', record_shortened: s.cut ? 1 : 0 };
+                 agreed: s.agreed ? new Date(s.agreed).toISOString() : '', record_shortened: s.cut ? 1 : 0,
+                 wrong_to_right: s.dirs ? s.dirs[0] : null, right_to_wrong: s.dirs ? s.dirs[1] : null, wrong_to_wrong: s.dirs ? s.dirs[2] : null };
       });
       var items = F.items.map(function (it) {
         return { exam: review.exam, ver: it.ver, item: it.item, type: it.type, type_label: typeLabel(it.type), question: it.text, correct_answer: it.ans, part: it.part, part_title: it.title,
                  section: it.section, n: it.n, marks: it.marks, p: it.p, r: it.r, blank: it.blank, time_to_answer_median_s: it.tta, on_screen_median_s: it.screen, changes_mean: it.changes,
                  answered_first_in_part: it.first, rapid: it.rapid, recording_at_answer_median_s: it.apos, answered_while_playing: it.aplay,
-                 answers: it.dist.map(function (d) { return d.v + (d.ok ? ' (correct)' : '') + ': ' + d.n; }).join('; ') };
+                 answers: it.dist.map(function (d) { return d.v + (d.ok ? ' (correct)' : '') + ': ' + d.n; }).join('; '),
+                 first_answer_right: it.firstRight, first_wrong_final_right: it.w2r, first_right_final_wrong: it.r2w };
       });
       var parts = F.parts.map(function (p) {
         return { exam: review.exam, ver: p.ver, part: p.part, part_title: p.title, kind: p.kind, n: p.n, score: p.score, time_median_s: p.secs, highlighters: p.users, highlights_mean: p.hl,
                  removed_mean: p.removed, scrolled_back_median: p.back, paragraphs_read: p.cover, plays_median: p.plays, back5_mean: p.backs, slider_mean: p.seeks, heard_median_s: p.heard,
-                 heard_to_end: p.ended, recording_s: p.alen || '', most_highlighted: p.words.map(function (w) { return w.w + ': ' + w.n; }).join('; ') };
+                 heard_to_end: p.ended, recording_s: p.alen || '', preview_median_s: p.kind === 'listening' ? p.preview : null, most_highlighted: p.words.map(function (w) { return w.w + ': ' + w.n; }).join('; ') };
       });
       var rel = F.sections.map(function (s) { return { exam: review.exam, ver: s.ver, section: s.section, questions: s.items, students: s.n, alpha: s.alpha, mean_score: s.mean }; });
       var raw = JSON.parse(JSON.stringify(review));
@@ -679,12 +745,22 @@
   var CODEBOOK = [
     'Exam {exam}: all the data collected, downloaded {when} from the teacher page (Exam analysis).',
     '',
-    'students.csv                one row per student: class, version, score, time used, active and idle seconds, highlights, computers, window size, when they agreed to the data notice.',
+    'students.csv                one row per student: class, version, score, time used, active and idle seconds, highlights, computers, window size, when they agreed to the data notice;',
+    '                            wrong_to_right, right_to_wrong, wrong_to_wrong: answer changes by direction, over the choice questions (see below).',
     'answers-and-times.csv       one row per student and question: type, question, correct answer, the answer, the mark; first_s and last_s (seconds after the start),',
     '                            changes, order (of first answers; order_in_part), on_screen_s, time_to_answer_s (from the previous answer in the part, or the part opening),',
-    '                            from_part_open_s, part_s (time on the part), part_highlights, recording_at_answer_s and answered_while_playing (listening), rapid (1 = under the NT10 threshold).',
-    'questions.csv               one row per question and version: difficulty p, discrimination r (corrected item-total), blanks, medians of the times, answers given.',
-    'passages-and-recordings.csv one row per passage or recording and version: score, time, highlights, scrolling back, paragraphs read, plays, Back 5 seconds, slider, seconds heard.',
+    '                            from_part_open_s, part_s (time on the part), part_highlights, recording_at_answer_s and answered_while_playing (listening), rapid (1 = under the NT10 threshold);',
+    '                            first_answer, answer_path (each answer the question had, in order: "B > C"; typed answers are recorded a word at a time),',
+    '                            first_answer_right, and wrong_to_right, right_to_wrong, wrong_to_wrong (each change by direction; choice questions only, blank',
+    '                            when the record was shortened on the computer, record_shortened in students.csv);',
+    '                            listening: recording_preview_s (seconds from the part opening to the first play) and answered_before_first_play (1 = yes),',
+    '                            also blank for a shortened record;',
+    '                            reading: paragraph_in_view_at_answer (the paragraph at the top of the screen at the first answer, from the scroll path;',
+    '                            blank for an answer in the first second of the passage, or after the path was full at 150 rows).',
+    'questions.csv               one row per question and version: difficulty p, discrimination r (corrected item-total), blanks, medians of the times, answers given;',
+    '                            first_answer_right (share), first_wrong_final_right and first_right_final_wrong (students; choice questions).',
+    'passages-and-recordings.csv one row per passage or recording and version: score, time, highlights, scrolling back, paragraphs read, plays, Back 5 seconds, slider, seconds heard,',
+    '                            preview_median_s (recordings: seconds from the part opening to the first play).',
     "reliability.csv             Cronbach's alpha (KR-20) of each section and version.",
     'events.csv                  every recorded event with its time: answers, highlights (words, paragraph), tabs, plays, pauses, seeks, volume, idle periods, page opened.',
     'paragraphs.csv              seconds on screen of each paragraph, for each student.',

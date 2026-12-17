@@ -55,7 +55,21 @@ For research on how students take the exam: which questions and passages are har
   Reliability and discrimination need 5 or more students who submitted. Statistics use submitted exams only (not reset ones).
 - **Download all data (ZIP)** gives everything collected for the exam, whatever the filters: `students.csv`, `answers-and-times.csv` (one row per student and question, with every measure), `questions.csv`, `passages-and-recordings.csv`, `reliability.csv`, `events.csv` (every event with its time), `paragraphs.csv`, `recordings.csv` (5 seconds at a time), `raw-data.json` (everything the server keeps: answers, marks, events, departures, the activity records) and `README.txt` (what each file holds). CSV files are UTF-8, for Excel, R or SPSS. Tick **Downloads without names** to have students as S001, S002, &hellip; in every file. The Exam key is never in a download.
 
+- **Measures derived from the record** (in the ZIP; they need no change to the exam page, so they also apply to exams already taken):
+  - *Answer changes by direction* (choice questions): `answer_path` (each answer a question had, in order, e.g. `A > C > B`), `first_answer_right`, and `wrong_to_right`, `right_to_wrong`, `wrong_to_wrong` in `answers-and-times.csv` and, summed, in `students.csv`; for each question, `first_wrong_final_right` and `first_right_final_wrong` (students) in `questions.csv`. This is the "should students change their first answer?" question (Kruger, Wirtz & Miller, 2005). Typed answers get the path but no direction: they are recorded a word at a time, so their earlier states are not whole answers.
+  - *Listening preview*: `recording_preview_s`, the seconds from opening a recording's part to the first play (time spent reading the questions first; question preview: Sherman, 1997), its median for each recording in `passages-and-recordings.csv`, and `answered_before_first_play`.
+  - *Reading*: `paragraph_in_view_at_answer`, the paragraph at the top of the screen when a question was first answered (from the scroll path): roughly where the student was looking for the answer, a screen-based stand-in for eye-tracking studies of reading tests (Bax, 2013).
+  - A record shortened on the student's computer (`record_shortened` = 1) lost its oldest events: these measures are left blank for it.
+
 This needs the exam page and `final-exam.gs` of 18 December. With an older server, the exam works as before but nothing is recorded, and the tab says so. Try it on the demo exam before a real one.
+
+**Recording more, for a later exam.** These would need the exam page changed, a trial run, and a matching line in the notice students agree to, so they are not in the 19203 final:
+
+- *Typing in gap-fill answers*: the time before the first key, deletions and each spelling tried (keystroke logging; Leijten & Van Waes, 2013; Révész, Michel & Lee, 2019). Today only the answer is kept, a word at a time, and nothing else from the keyboard.
+- *Pointer hesitation between options* (mouse tracking; Freeman & Ambady, 2010): desktop only, and a large amount of data.
+- *A confidence rating after each answer*, for metacognition (Vandergrift, Goh, Mareschal & Tafaghodtari, 2006, for listening). This adds a step for the student and changes the test.
+
+References: Bax (2013), *Language Testing* 30(4), doi:10.1177/0265532212473244. Freeman & Ambady (2010), *Behavior Research Methods* 42(1), doi:10.3758/BRM.42.1.226. Goldhammer et al. (2014), *Journal of Educational Psychology* 106(3), doi:10.1037/a0034716 (time on task). Kroehne & Goldhammer (2018), *Behaviormetrika* 45(2), doi:10.1007/s41237-018-0063-y (log data). Kruger, Wirtz & Miller (2005), *Journal of Personality and Social Psychology* 88(5), doi:10.1037/0022-3514.88.5.725. Leijten & Van Waes (2013), *Written Communication* 30(3), doi:10.1177/0741088313491692. Révész, Michel & Lee (2019), *Studies in Second Language Acquisition* 41(3), doi:10.1017/S027226311900024X. Sherman (1997), *Language Testing* 14(2), doi:10.1177/026553229701400204. Vandergrift et al. (2006), *Language Learning* 56(3), doi:10.1111/j.1467-9922.2006.00373.x. Wise (2006), *Applied Measurement in Education* 19(2), doi:10.1207/s15324818ame1902_2 (rapid guessing).
 
 ## Exam attendance in the Roll Call app (`rollcall/`)
 
@@ -213,6 +227,7 @@ node final/tools/test/api.mjs          # the server: marking, PIN, pause and mov
 node final/tools/test/e2e.mjs          # the pages in Chromium (needs Playwright): the whole flow above, the activity record and the analysis
 node final/tools/test/preview.mjs      # the preview page in Chromium: every quiz page, students' answers, exam papers
 node final/tools/test/teacher-papers.mjs   # the teacher page's Quizzes and exams tab in Chromium: the linked quizzes and exams, keys
+node final/tools/test/analysis.mjs     # the measures the exam analysis derives from the record (answer changes, listening preview, paragraph in view)
 node final/tools/test/rollcall.mjs     # Roll Call's Final exam link in Chromium: matching, marking present, the report and CSV, records taken again, older servers
 ```
 

@@ -569,6 +569,18 @@ try {
     assert.ok(z.files['answers-and-times.csv'].split('\r\n').some((l) => /^demo,410000001,.*,gap,Gap fill \(typed\),.*,[a-z-]+( \/ [a-z-]+)*,/.test(l)), 'the accepted answers of a typed question');
     assert.match(z.files['events.csv'], /,highlight,0-0,/);
     assert.match(z.files['recordings.csv'], /\r\ndemo,410000001,Amy Chen,[A-D],1-0,Listening[^,]*,1,0,5,\d/);
+    // The measures derived from the record (answer changes by direction, listening preview, paragraph in view).
+    const head = (f) => z.files[f].replace(/^\ufeff/, '').split('\r\n')[0];
+    assert.match(head('answers-and-times.csv'), /,rapid,first_answer,first_answer_right,answer_path,wrong_to_right,right_to_wrong,wrong_to_wrong,recording_preview_s,answered_before_first_play,paragraph_in_view_at_answer$/);
+    assert.match(head('questions.csv'), /,first_answer_right,first_wrong_final_right,first_right_final_wrong$/);
+    assert.match(head('students.csv'), /,record_shortened,wrong_to_right,right_to_wrong,wrong_to_wrong$/);
+    assert.match(head('passages-and-recordings.csv'), /,recording_s,preview_median_s,most_highlighted$/);
+    assert.match(z.files['README.txt'], /wrong_to_right, right_to_wrong, wrong_to_wrong/);
+    const amyRows = z.files['answers-and-times.csv'].split('\r\n').filter((l) => l.startsWith('demo,410000001,'));
+    // A choice question in the passage: a direction, no listening measures; the paragraph is blank or a number (the test
+    // answers within the first second of the passage, before the scroll path has a row).
+    assert.ok(amyRows.some((l) => /,(0|1),[^,]*,\d+,\d+,\d+,,,\d*$/.test(l)), 'a reading question with a direction');
+    assert.ok(amyRows.some((l) => /,\d+,[01],$/.test(l)), 'a listening question with its preview');
     const raw = JSON.parse(z.files['raw-data.json']);
     assert.ok(raw.attempts.find((x) => x.id === '410000001').act, 'the activity records are in the raw data');
     assert.ok(!JSON.stringify(z.files).includes(KEY_DEMO), 'no Exam key in the download');
