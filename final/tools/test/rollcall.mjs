@@ -1,5 +1,7 @@
 /* Test of the Roll Call page's link to the final exam (rollcall/index.html, "Final exam"), in a real browser
- * (Chromium through Playwright), with final-exam.gs on the stand-in services and a test build of the demo exam.
+ * (Chromium through Playwright), with final-exam.gs on the stand-in services and a test build of the demo exam:
+ * matching, marking present, the report and CSV, records taken again (on opening the view, and for the report while
+ * students were still in the exam), an exam server from before 15 December, and the teacher page's link to Roll Call.
  * Made-up students only.
  *   node final/tools/test/rollcall.mjs [--shots <folder>]
  */
@@ -73,7 +75,10 @@ try {
   p.on('pageerror', (e) => errors.push(e.message));
   p.on('dialog', (d) => d.accept());
   const text = (s) => p.textContent(s);
-  const tags = () => p.$$eval('#absList tbody tr, #presList tbody tr', (rs) => Object.fromEntries(rs.map((r) => [r.querySelector('.sid').textContent, (r.querySelector('.ex') || {}).textContent || ''])));
+  const tagsOf = (q) => q.$$eval('#absList tbody tr, #presList tbody tr', (rs) => Object.fromEntries(rs.map((r) => [r.querySelector('.sid').textContent, (r.querySelector('.ex') || {}).textContent || ''])));
+  const tags = () => tagsOf(p);
+  // Opening the exam view fetches the records again: wait until they are back.
+  const openExam = async (q) => { await q.click('#examBtn'); await q.waitForSelector('#exResult:not([hidden])'); await q.waitForSelector('#exRefresh:not([disabled])'); };
   const today = await p.evaluate(() => { const d = new Date(); d.setMinutes(d.getMinutes() - d.getTimezoneOffset()); return d.toISOString().slice(0, 10); });
 
   await step('roll call opens with the test lists', async () => {
@@ -121,9 +126,11 @@ try {
   });
 
   await step('the report shows each student\'s exam status', async () => {
+    const calls = srv.opts.log.length;
     await p.click('#exReport');
     await p.waitForSelector('#absentView:not([hidden])');
-    assert.match(await text('#absSub'), /demo: 5 on this list took it/);
+    assert.match(await text('#absSub'), /demo: 5 on this list took it \(exam records at \d/);
+    assert.equal(srv.opts.log.length, calls, 'records taken a moment ago are not fetched again');
     assert.deepEqual(await tags(), {
       '410000005': 'No exam record',
       '410000001': 'Exam submitted', '410000002': 'In the exam', '410000003': 'In the exam',
@@ -160,8 +167,7 @@ try {
 
   await step('another day: the student who took it then', async () => {
     await p.click('#backBtn');
-    await p.click('#examBtn');                                 // passphrase kept for the session: no login
-    await p.waitForSelector('#exResult:not([hidden])');
+    await openExam(p);                                         // passphrase kept for the session: no login
     await p.click('.datebtn');
     assert.notEqual(await p.inputValue('#date'), today);
     const s = await text('#exSummary');
@@ -174,7 +180,7 @@ try {
 
   await step('the link can be removed from a day; marks stay', async () => {
     await p.click('#backBtn');
-    await p.click('#examBtn');
+    await openExam(p);
     await p.click('#exUnlink');
     await p.waitForSelector('#rollView:not([hidden])');
     assert.match(await text('#count'), /^1 present/);
@@ -232,6 +238,112 @@ try {
     assert.ok(over <= 0, 'page wider than the phone by ' + over + 'px');
     await shot(q, '3-phone-report');
     await q.close();
+  });
+
+  // From here on the records on the server change.
+  const fresh = async (opts = {}) => {
+    const q = await browser.newPage(opts);
+    q.on('pageerror', (e) => errors.push(e.message));
+    q.on('dialog', (d) => d.accept());
+    await q.goto(srv.siteUrl + '/rollcall/');
+    await q.evaluate((r) => { localStorage.setItem('rollcall:rosters', JSON.stringify(r)); localStorage.setItem('rollcall:source', 'file'); localStorage.setItem('rollcall:class', '44201'); }, rosters);
+    await q.reload();
+    await q.waitForSelector('#rollView:not([hidden]) .group');
+    return q;
+  };
+  let q2;
+
+  await step('opening Final exam again counts the students who started since', async () => {
+    q2 = await fresh();
+    await q2.click('#examBtn');
+    await q2.fill('#exPass', PASS);
+    await q2.click('#exGo');
+    await q2.waitForSelector('#exResult:not([hidden])');
+    assert.match(await q2.textContent('#exSummary'), /5 of the 7 students on this list started[\s\S]*2 still in the exam/);
+    assert.match(await q2.textContent('#exAt'), /^Exam records at \d/);
+    await q2.click('#exMark');
+    await q2.click('#exBack');
+    student('410000006', 'Fay NoExam', '44201', false);            // starts now
+    T('submit', { id: '410000002', op: 'op00000010' });              // Ben's exam is submitted
+    await openExam(q2);                                              // no Refresh needed
+    const s = await q2.textContent('#exSummary');
+    assert.match(s, /6 of the 7 students on this list started/);
+    assert.match(s, /3 submitted, 2 still in the exam, 1 reset and not restarted/);
+    assert.equal(await q2.textContent('#exMark'), 'Mark 1 more present');
+    await q2.click('#exMark');
+    await q2.click('#exBack');
+  });
+
+  await step('the report updates the statuses of students who were still in the exam', async () => {
+    T('submit', { id: '410000003', op: 'op00000011' });              // Cara's exam is submitted after the records
+    const calls = srv.opts.log.length;
+    await q2.click('#showAbsent');
+    assert.equal((await tagsOf(q2))['410000003'], 'In the exam');   // records under a minute old: kept
+    assert.equal(srv.opts.log.length, calls);
+    await q2.click('#backBtn');
+    await q2.evaluate(() => {                                        // the records are now two minutes old
+      const k = 'rollcall:exam:44201:' + date, l = JSON.parse(localStorage.getItem(k));
+      l.at -= 120000; localStorage.setItem(k, JSON.stringify(l)); load();
+    });
+    await q2.click('#showAbsent');
+    await q2.waitForFunction(() => /exam records at/.test(document.querySelector('#absSub').textContent));
+    assert.ok(srv.opts.log.length > calls, 'the records are taken again');
+    assert.deepEqual(await tagsOf(q2), {
+      '410000005': 'No exam record',
+      '410000001': 'Exam submitted', '410000002': 'Exam submitted', '410000003': 'Exam submitted',
+      '410000004': 'Exam reset, not restarted', '410000006': 'In the exam', '0410000007': 'Exam submitted'
+    });
+    const csv = (await q2.evaluate(() => resultCSV())).replace(/^\uFEFF/, '').trim().split('\r\n');
+    assert.ok(csv.includes(`${today},44201,Present,3,410000003,Cara Restarted,Group 2,submitted`), csv.join('\n'));
+    assert.ok(csv.includes(`${today},44201,Present,2,410000002,Ben Running,Group 1,submitted`), csv.join('\n'));
+    // Offline: the report keeps the records it has.
+    await q2.click('#backBtn');
+    await q2.evaluate(() => { const k = 'rollcall:exam:44201:' + date, l = JSON.parse(localStorage.getItem(k)); l.at -= 120000; localStorage.setItem(k, JSON.stringify(l)); load(); });
+    srv.opts.down = true;
+    await q2.click('#showAbsent');
+    await q2.waitForFunction(() => /exam records at/.test(document.querySelector('#absSub').textContent), null, { timeout: 15000 });
+    srv.opts.down = false;
+    assert.equal((await tagsOf(q2))['410000003'], 'Exam submitted');
+    await shot(q2, '4-report-updated');
+    await q2.close();
+  });
+
+  await step('an exam server from before 15 December: the exam in Settings, with a note', async () => {
+    const q = await fresh();
+    // That server answers 'review' with bad-request (it only knows 'list').
+    await q.route((u) => u.href.startsWith(srv.apiUrl), async (route) => {
+      const req = route.request();
+      const body = req.method() === 'POST' ? req.postData() || '' : new URL(req.url()).searchParams.get('p') || '';
+      if (/"do":"review"/.test(body)) return route.fulfill({ status: 200, headers: { 'Access-Control-Allow-Origin': '*', 'Content-Type': 'application/json' }, body: JSON.stringify({ ok: false, error: 'bad-request' }) });
+      return route.continue();
+    });
+    await q.click('#examBtn');
+    await q.fill('#exPass', PASS);
+    await q.click('#exGo');
+    await q.waitForSelector('#exResult:not([hidden])');
+    const s = await q.textContent('#exSummary');
+    // 'list': no reset rows, so Dan is not counted.
+    assert.match(s, /5 of the 7 students on this list started[\s\S]*4 submitted, 1 still in the exam/);
+    assert.match(s, /older version: only the exam in its Settings/);
+    assert.deepEqual(await q.$$eval('#exSel option', (o) => o.map((x) => x.value)), ['demo']);
+    await q.click('#exMark');
+    assert.match(await q.textContent('#count'), /^5 present/);
+    await q.close();
+  });
+
+  await step('the teacher page links to Roll Call', async () => {
+    const t = await browser.newPage();
+    t.on('pageerror', (e) => errors.push(e.message));
+    await t.goto(srv.siteUrl + '/teacher.html');
+    await t.fill('#pass', PASS);
+    await t.click('#lf button');
+    await t.waitForSelector('#main:not([hidden])');
+    const a = t.locator('#sub a', { hasText: 'attendance in Roll Call' });
+    assert.equal(await a.getAttribute('href'), 'rollcall/');
+    const [r] = await Promise.all([t.waitForEvent('popup'), a.click()]);
+    await r.waitForLoadState();
+    assert.equal(new URL(r.url()).pathname, '/rollcall/');
+    await t.close();
   });
 
   assert.deepEqual(errors, []);

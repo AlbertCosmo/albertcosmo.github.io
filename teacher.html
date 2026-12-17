@@ -275,7 +275,7 @@
 
 <script src="final/config.js?v=20261215"></script>
 <script src="assets/papers.js?v=20261217"></script>
-<script src="assets/exam-analysis.js?v=20261218b"></script>
+<script src="assets/exam-analysis.js?v=20261218d"></script>
 <script>
 (function () {
   'use strict';
@@ -357,7 +357,8 @@
     $('#title').textContent = r.title || 'Final exam';
     $('#sub').innerHTML = 'Exam <b>' + esc(r.exam || '(none)') + '</b>' + (r.build ? ' &middot; build ' + esc(r.build) : '') +
       ' &middot; <a href="final/" target="_blank" rel="noopener">student page</a>' +
-      ' &middot; <a href="preview.html#exams">preview quizzes and exams</a>';
+      ' &middot; <a href="preview.html#exams">preview quizzes and exams</a>' +
+      ' &middot; <a href="rollcall/" target="_blank" rel="noopener" title="Roll Call: choose the class and the exam day, then Final exam">attendance in Roll Call</a>';
     var al = [];
     if (r.exErr) al.push(esc(r.exErr));
     if (!r.keySet) al.push('No Exam key in the Settings tab: students cannot open the exam.');
@@ -454,10 +455,13 @@
 
   $('#rows').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-a]'); if (!b) return;
-    var id = b.closest('tr').dataset.id, a = (data.attempts.filter(function (x) { return x.id === id; })[0]) || {};
-    var who = a.name + ' (' + id + ')';
+    var shown = b.closest('tr').dataset.id, a = (data.attempts.filter(function (x) { return x.id === shown; })[0]) || {};
+    var who = a.name + ' (' + shown + ')';
+    // A number the Sheet stored as a number loses its leading zeros ("001" comes back as "1"), and the server takes
+    // only numbers of 3 characters or more: pad it back (the server ignores leading zeros when it finds the row).
+    var id = /^\d{1,2}$/.test(shown) ? ('00' + shown).slice(-3) : shown;
     switch (b.dataset.a) {
-      case 'log': open[id] = !open[id]; rows(); return;
+      case 'log': open[shown] = !open[shown]; rows(); return;
       case 'pause': return act('pause', { id: id });
       case 'resume': return act('resume', { id: id });
       case 'time': return act('time', { id: id, min: 5 });
