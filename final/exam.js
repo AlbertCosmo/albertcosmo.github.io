@@ -214,7 +214,7 @@
       '<p>Put on your headset and press <b>Play the test sound</b>. You will hear a short tune in your <b>left</b> ear, then your <b>right</b> ear, then <b>both</b> ears.</p>' +
       '<div class="hs"><button type="button" class="btn alt" id="hs-play">&#9654; Play the test sound</button>' +
       '<div class="ears" aria-live="polite"><span data-e="L">Left</span><span data-e="R">Right</span><span data-e="B">Both</span></div></div>' +
-      '<p class="fine">Make the sound clear and comfortable with the volume control of the computer or the headset.</p>' +
+      '<p class="fine">Make the sound clear and comfortable with the volume control of the computer or the headset. During the exam, use the <b>Volume</b> control under each recording: you do not need to leave the exam page.</p>' +
       '<div class="btns"><button type="button" class="btn" id="hs-ok" disabled>I can hear it clearly</button>' +
       '<button type="button" class="btn alt" id="hs-no">I cannot hear it</button></div>' +
       '<div class="help" id="hs-help" hidden><p><b>Please check:</b></p><ul>' +
@@ -538,7 +538,7 @@
         '<p class="aload"><span class="spin" aria-hidden="true"></span> Loading the recording\u2026</p>' +
         '<audio controls preload="auto" controlslist="nodownload noplaybackrate" hidden></audio>' +
         '<button type="button" class="ctl sm aback" hidden>&#8634; Back 5 seconds</button></div>' +
-        '<p class="ptip">Use the player to play, pause, go back or play again.</p>';
+        '<p class="ptip">Use the player to play, pause, go back or play again. Use the volume control under it to make the sound louder or quieter.</p>';
       pl.querySelector('.aud').audioSpec = part.audio;
       split.appendChild(pl);
     } else if (part.text) {
@@ -736,7 +736,7 @@
       var box = auds[i], spec = box.audioSpec, a = $('audio', box);
       getBin(S.paper.base + spec.src).then(function (b) { return decrypt(b, spec.key); }).then(function (plain) {
         a.src = URL.createObjectURL(new Blob([plain], { type: spec.type || 'audio/mpeg' }));
-        a.hidden = false; $('.aback', box).hidden = false; $('.aload', box).remove();
+        a.hidden = false; $('.aback', box).hidden = false; $('.aload', box).remove(); addVolume(a);
         next(i + 1);
       }, function () {
         var l = $('.aload', box);
@@ -750,11 +750,13 @@
       $('audio', box).addEventListener('play', function (e) { $$('audio', examEl).forEach(function (o) { if (o !== e.target) o.pause(); }); });
     });
   }
+  // The large volume control under the player (../assets/volume.js), so nobody leaves the page to change the volume.
+  function addVolume(a) { if (window.addVolumeControl) window.addVolumeControl(a); }
   function loadAudioOne(box) {
     var spec = box.audioSpec, a = $('audio', box);
     getBin(S.paper.base + spec.src).then(function (b) { return decrypt(b, spec.key); }).then(function (plain) {
       a.src = URL.createObjectURL(new Blob([plain], { type: spec.type || 'audio/mpeg' }));
-      a.hidden = false; $('.aback', box).hidden = false; var l = $('.aload', box); if (l) l.remove();
+      a.hidden = false; $('.aback', box).hidden = false; var l = $('.aload', box); if (l) l.remove(); addVolume(a);
     }, function () { var l = $('.aload', box); if (l) l.innerHTML = 'The recording could not be loaded. Raise your hand.'; });
   }
 
