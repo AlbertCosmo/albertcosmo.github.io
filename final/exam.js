@@ -290,7 +290,7 @@
     G.tok = r.tok;
     if (r.state === 'new') return stepConfirm(r);
     if (r.state === 'elsewhere') return stepElsewhere(r);
-    if (r.state === 'submitted') return showDone(r);
+    if (r.state === 'submitted') return showAgain(r);       // signing in again after submitting: nothing opens
     if (r.state === 'exam') return stepWelcome(r, r.moved ? 'moved' : 'back');
     if (r.state === 'moved') return showMoved();
     showCard('<h2>Something went wrong</h2><p>' + ERR.server + '</p><button class="btn" type="button">Start again</button>');
@@ -395,6 +395,16 @@
       '<p>Your answers have been saved' + (r.name ? ' for ' + esc(r.name) + ' (' + esc(r.id) + ')' : '') + '. You can leave the computer now.</p>' +
       '<div class="btns"><button type="button" class="btn">Finish</button></div>', 'done');
     $('button', card).addEventListener('click', function () { stepId(); });
+  }
+
+  // The exam was submitted before: it cannot be opened again (only the teacher can reopen it), and the score is
+  // not shown again, so that nobody else can see it with the student's number.
+  function showAgain(r) {
+    clearSession(); exitFs();
+    showCard('<h2>Already submitted</h2><p>The exam of ' + esc(r.name || '') + ' (' + esc(r.id || G.id) + ') has already been submitted. ' +
+      'It cannot be opened again.</p><p>If you think this is a mistake, raise your hand.</p>' +
+      '<div class="btns"><button type="button" class="btn">Back</button></div>', 'done');
+    $('button', card).addEventListener('click', stepId);
   }
 
   function showMoved() {
@@ -584,6 +594,7 @@
     var qs = el('div', 'qs');
     part.groups.forEach(function (g) {
       var gr = el('div', 'grp');
+      if (/more than once/i.test(String(g.ins || '') + ' ' + String(g.h || ''))) gr.dataset.reuse = '1';   // no note about repeated answers
       if (g.h) gr.appendChild(el('h4', null, g.h));
       if (g.ins) gr.appendChild(el('p', 'ins', g.ins));
       if (g.guide) gr.appendChild(el('div', 'guide', GUIDES[g.guide] || g.guide));
@@ -621,6 +632,7 @@
       p.insertAdjacentHTML('beforeend', q.post || '');
       d.appendChild(p);
       if (q.lim) d.appendChild(el('p', 'lim', 'No more than ' + (q.lim === 1 ? 'ONE word' : q.lim === 2 ? 'TWO words' : q.lim === 3 ? 'THREE words' : q.lim + ' words') + '.'));
+      if (q.t === 'box') d.appendChild(dupeNote());
     } else {
       var lab = el('p', 'qt', '<span class="qn">' + esc(q.n) + '</span>' + (q.q || '') + (q.m > 1 && q.t !== 'multi' ? ' <span class="mk">(' + q.m + ' marks)</span>' : ''));
       lab.id = qid;
@@ -631,6 +643,7 @@
         s.appendChild(new Option('Choose\u2026', ''));
         (q.list || g.list || []).forEach(function (it) { s.appendChild(new Option(it[0] + '  ' + String(it[1]).replace(/<[^>]+>/g, ''), it[0])); });
         d.appendChild(s);
+        d.appendChild(dupeNote());
       } else {
         var row = CHOICES[q.t];
         var o = el('div', 'opts' + (row ? ' row' + (row.length === 2 ? ' row2' : '') : ''));
@@ -646,6 +659,25 @@
       }
     }
     return d;
+  }
+
+  // ---------- the same word (word box) or list item chosen for more than one question of a group
+  // A neutral note under each of those questions ("You also chose light for question 5."). It never changes an answer,
+  // and there is none when the group's instructions say that an answer can be used more than once.
+  function dupeNote() { var n = el('p', 'dupe'); n.hidden = true; n.setAttribute('aria-live', 'polite'); return n; }
+  function andList(a) { return a.length < 2 ? a.join('') : a.slice(0, -1).join(', ') + ' and ' + a[a.length - 1]; }
+  function dupeCheck(gr) {
+    try {
+      if (!gr || !S) return;
+      var qs = $$('.q', gr).filter(function (q) { return $('.dupe', q); }), by = {};
+      qs.forEach(function (q) { var v = S.answers[q.qd.k]; if (typeof v === 'string' && v) (by[v] = by[v] || []).push(String(q.qd.n)); });
+      qs.forEach(function (q) {
+        var v = S.answers[q.qd.k], note = $('.dupe', q);
+        var others = typeof v === 'string' && v && !gr.dataset.reuse ? by[v].filter(function (n) { return n !== String(q.qd.n); }) : [];
+        note.hidden = !others.length;
+        note.innerHTML = others.length ? 'You also chose <b>' + esc(v) + '</b> for question' + (others.length > 1 ? 's ' : ' ') + esc(andList(others)) + '.' : '';
+      });
+    } catch (e) {}
   }
 
   // ---------- answers
@@ -672,9 +704,10 @@
     S.rev++;
     keepLocal();
     counts();
+    if (q.qd.t === 'box' || q.qd.t === 'sel') dupeCheck(q.closest('.grp'));
     rec('answer', k, empty(v) ? null : v, q, !!typed);
   }
-  function restoreAll() { $$('.q', examEl).forEach(function (q) { setValue(q, S.answers[q.qd.k]); }); counts(); }
+  function restoreAll() { $$('.q', examEl).forEach(function (q) { setValue(q, S.answers[q.qd.k]); }); counts(); $$('.grp', examEl).forEach(dupeCheck); }
   // Counted by question numbers: "6-7, choose TWO letters" is two questions, one for each letter chosen.
   function span(qd) { var m = String(qd.k).match(/^(\d+)-(\d+)$/); return m ? Math.max(1, m[2] - m[1] + 1) : 1; }
   function got(qd) {

@@ -149,7 +149,7 @@ function start(q) {
                 minutes: minutesOf(st, ex), sections: (v.sections || []).map(function (s) { return s.title; }),
                 maxDeps: st.maxDeps });
   }
-  if (a.status === DONE) return ok(doneState(a, tok));
+  if (a.status === DONE) return ok(againState(a));
   if (a.device !== dev) {
     if (a.status !== PAUSED) return ok({ state: 'elsewhere', tok: tok, id: a.id, name: a.name });
     // The teacher has paused it: it moves to this computer.
@@ -158,7 +158,7 @@ function start(q) {
     try {
       a = findRow(sh, st.exam, id);
       if (!a) return fail('gone');
-      if (a.status === DONE) return ok(doneState(a, tok));
+      if (a.status === DONE) return ok(againState(a));
       if (a.status !== PAUSED) return ok({ state: 'elsewhere', tok: tok, id: a.id, name: a.name });
       if (a.device !== dev) {
         a.device = dev; a.pcs = (a.pcs || 1) + 1;
@@ -204,7 +204,7 @@ function begin(q) {
       CacheService.getScriptCache().put(rowKey(st.exam, id), String(a.row), 21600);
     }
   } finally { lock.releaseLock(); }
-  if (a.status === DONE) return ok(doneState(a, q.tok));
+  if (a.status === DONE) return ok(againState(a));
   if (a.device !== dev) return start(q);       // started meanwhile on another computer
   return ok(examState(a, st, ex, q.tok, false));
 }
@@ -217,7 +217,7 @@ function resume(q) {
   if (q.tok !== token(st.exam, id, dev)) return fail('auth');
   var a = findRow(attemptsSheet(), st.exam, id);
   if (!a) return fail('gone');
-  if (a.status === DONE) return ok(doneState(a, q.tok));
+  if (a.status === DONE) return ok(againState(a));
   if (a.device !== dev) return ok({ state: 'moved' });
   return ok(examState(a, st, examFile(st), q.tok, false));
 }
@@ -350,6 +350,9 @@ function examState(a, st, ex, tok, moved) {
            status: a.status === PAUSED ? 'paused' : 'running', remaining: remainingMs(a, st, ex, Date.now()),
            answers: answersOf(a), seq: a.seq, deps: a.deps, depLog: a.depLog, maxDeps: st.maxDeps, moved: !!moved };
 }
+// Signing in again after the exam was submitted: it does not open again, and the score is not given again, so that
+// nobody else can see it with the student's number and the PIN. Only the teacher can reopen it (Reopen).
+function againState(a) { return { state: 'submitted', again: 1, id: a.id, name: a.name }; }
 function doneState(a, tok) {
   return { state: 'submitted', status: 'submitted', tok: tok, id: a.id, name: a.name, cls: a.cls,
            score: num(a.score), outOf: num(a.outOf), sections: parseSecs(a.secs) };

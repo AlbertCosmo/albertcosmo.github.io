@@ -185,7 +185,15 @@ try {
     }));
     assert.equal(media.src, 'blob:');
     assert.ok(media.dur > 30, 'the decrypted recording plays: ' + JSON.stringify(media));
-    Object.assign(given1, await answer(amy1, SHEET[ver1], { 11: 'right', 12: 'right', 13: 'right', 14: 'right', 15: 'right' }));
+    // Listen: play, answer question 11 while it plays, go back to the start and hear it again, pause (activity record).
+    const au = (fn) => amy1.$eval('.xsec[data-i="1"] audio', fn);
+    await au((a) => a.play().catch(() => {}));
+    await amy1.waitForTimeout(2500);
+    Object.assign(given1, await answer(amy1, SHEET[ver1], { 11: 'right' }));
+    await au((a) => { a.currentTime = 0; });
+    await amy1.waitForTimeout(1500);
+    await au((a) => a.pause());
+    Object.assign(given1, await answer(amy1, SHEET[ver1], { 12: 'right', 13: 'right', 14: 'right', 15: 'right' }));   // 11: above
     await waitSaved(amy1);
     assert.equal(row('410000001').Answered, 15);
     await shot(amy1, '05-listening');
@@ -266,6 +274,13 @@ try {
     assert.ok(one.sec['0'] > 0 && one.pf['0-0'] != null && one.pf['1-0'] != null);
     assert.ok(one.ev.some((e) => e[1] === 'n' && e[2] === 1), 'the listening tab was shown');
     assert.ok(['16', '17', '18', '19', '20'].every((k) => two.q[k] && two.q[k][1] != null), 'the second computer: questions 16 to 20');
+    // The recording: the first 5 seconds heard twice (about 4 s in all), its length, and question 11 answered while it played.
+    assert.ok((one.seg['1-0'] || [])[0] >= 3, 'seconds heard of the first segment: ' + JSON.stringify(one.seg));
+    assert.ok(one.alen['1-0'] > 30);
+    const a11 = one.ev.find((e) => e[1] === 'a' && e[2] === '11');
+    assert.ok(a11 && a11[5] >= 2 && a11[6] === 1, 'question 11 answered at about 2-3 s, playing: ' + JSON.stringify(a11));
+    assert.ok(one.ev.some((e) => e[1] === 'k' && e[2] === '1-0' && e[4] === 0), 'the seek back to the start');
+    assert.ok(one.ev.some((e) => e[1] === 'a' && e[2] === '1' && e[5] === null), 'a reading question has no recording position');
     assert.ok(two.env && two.env.vp === '1280x860');
     await teacherRow(tp, '410000001', /Submitted.*18 \/ 20/);
   });
@@ -351,8 +366,21 @@ try {
     const r1 = {}, r2 = {};
     Object.keys(which).forEach((k) => { (TSHEET[v][k].s === 0 ? r1 : r2)[k] = 'right'; });
     await answer(tess, TSHEET[v], r1);
+    // The same item of the list for two questions of a group: a note under both, gone once they differ.
+    const dupe = async (a, b, sel) => {
+      const val = await tess.inputValue(`.q[data-k="${a}"] ${sel}`);
+      await tess.selectOption(`.q[data-k="${b}"] ${sel}`, val);
+      assert.equal((await tess.textContent(`.q[data-k="${b}"] .dupe`)).trim(), `You also chose ${val} for question ${a}.`);
+      assert.equal((await tess.textContent(`.q[data-k="${a}"] .dupe`)).trim(), `You also chose ${val} for question ${b}.`);
+      if (b === 12) await shot(tess, '11b-repeated-word');
+      await answer(tess, TSHEET[v], { [b]: 'right' });
+      assert.equal(await tess.locator(`.q[data-k="${a}"] .dupe`).isHidden(), true);
+      assert.equal(await tess.locator(`.q[data-k="${b}"] .dupe`).isHidden(), true);
+    };
+    await dupe(4, 5, 'select');
     await tess.click('.xtab[data-i="1"]');
     await answer(tess, TSHEET[v], r2);
+    await dupe(11, 12, 'select');
     assert.deepEqual(await tabCounts(tess), ['10/10', '3/3']);
     await shot(tess, '11-types-listening');
     await tess.click('#xsubmit');
@@ -449,11 +477,14 @@ try {
     assert.match(await sam.textContent('#card .score'), /6 \/ 8/);
     assert.equal(row('410000009').Score, 6);
 
-    // The same student number cannot take it again, even typed with full-width digits: it only sees its score.
+    // The same student number cannot open it again, even typed with full-width digits, and the score is not shown again.
     await sam.click('#card .btn');
     await enter(sam, '\uFF14\uFF11\uFF10\uFF10\uFF10\uFF10\uFF10\uFF10\uFF19', pin, { cls: '84202' });
     await sam.waitForSelector('#card.done', { timeout: 15000 });
-    assert.match(await sam.textContent('#card .score'), /6 \/ 8/);
+    assert.equal(await sam.textContent('#card h2'), 'Already submitted');
+    assert.match(await sam.textContent('#card'), /\(410000009\) has already been submitted\. It cannot be opened again\./);
+    assert.equal(await sam.locator('#card .score').count(), 0, 'no score');
+    assert.equal(await sam.locator('#exam:not([hidden])').count(), 0, 'the exam does not open');
     assert.equal(gas.sheet('Attempts').records().filter((r) => String(r['Student no.']) === '410000009').length, 1, 'still one attempt');
   });
 
@@ -476,13 +507,18 @@ try {
     };
     const q = await csvOf('rows');
     assert.equal(q.name, 'demo-questions.csv');
-    assert.match(q.text, /^\ufeffexam,id,name,cls,ver,status,score,outOf,item,part,part_title,section,mark,marks,answer,first_s,last_s,changes,order,order_in_part,on_screen_s,time_to_answer_s,from_part_open_s,part_s,part_highlights,rapid\r\n/);
+    assert.match(q.text, /^\ufeffexam,id,name,cls,ver,status,score,outOf,item,part,part_title,section,mark,marks,answer,first_s,last_s,changes,order,order_in_part,on_screen_s,time_to_answer_s,from_part_open_s,part_s,part_highlights,recording_at_answer_s,answered_while_playing,rapid\r\n/);
     const amyRows = q.text.split('\r\n').filter((l) => /^demo,410000001,/.test(l));
     assert.equal(amyRows.length, 20, 'one row for each question');
     assert.match(amyRows[0], /^demo,410000001,Amy Chen,84202,[A-D],submitted,18,20,1,0-0,Reading[^,]*,Reading,0,1,/);
     const ev = await csvOf('events');
     assert.match(ev.text, /,highlight,0-0,Reading[^,]*,\d+,\d*,/);
     assert.match(ev.text, /,highlight removed,0-0,/);
+    assert.match(await tables.nth(2).textContent(), /The recording, 5 seconds at a time/);
+    const sg = await csvOf('segs');
+    assert.equal(sg.name, 'demo-recordings.csv');
+    assert.match(sg.text, /^\ufeffexam,id,name,ver,part,part_title,segment,from_s,to_s,seconds_heard,times_heard\r\n/);
+    assert.match(sg.text, /\r\ndemo,410000001,Amy Chen,[A-D],1-0,Listening[^,]*,1,0,5,\d/);
     const pa = await csvOf('paras');
     assert.match(pa.text, /^\ufeffexam,id,name,ver,part,part_title,paragraph,seconds,highlights\r\n/);
     // Without names: students become S001, S002...
