@@ -19,9 +19,13 @@
  *   para: { uid: [seconds on screen of each paragraph] },
  *   path: { uid: [[t, first paragraph on screen], ...] }: the scroll path, a row each time it changes,
  *   aud: { uid: [plays, pauses, back 5 s, seeks, seconds heard, ended] },
+ *   seg: { uid: [seconds heard of each 5-second segment of the recording] }: more than 5 = that segment was heard again,
+ *   alen: { uid: length of the recording in seconds },
  *   run: seconds running, idle: seconds without any input (periods of 60 s or more), n: questions answered,
  *   ev: events, [t, kind, ...]:
- *     a answer [t,'a',question,value,seconds left]   h highlight [t,'h',uid,paragraph,words,last question]
+ *     a answer [t,'a',question,value,seconds left,recording position,playing]: the last two (seconds, 1 or 0) only
+ *       for a question with a recording, and null otherwise
+ *     h highlight [t,'h',uid,paragraph,words,last question]
  *     u highlight removed [t,'u',uid,paragraph,words] c highlights cleared [t,'c',uid,how many]
  *     n tab shown [t,'n',tab]                         r page opened [t,'r',window size]
  *     p play / x pause / e ended [t,kind,uid,position]  b back 5 s [t,'b',uid,position]
@@ -31,7 +35,7 @@
  */
 (function () {
   'use strict';
-  var LIMIT = 24000, IDLE_S = 60, PATH_MAX = 150, EV_MAX = 2000;
+  var LIMIT = 24000, IDLE_S = 60, PATH_MAX = 150, EV_MAX = 2000, SEG_S = 5;
   var BLOCKS = 'p,li,h1,h2,h3,h4,h5,h6,blockquote,dd,dt,tr,figcaption,pre';
 
   function load(key) { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; } }
@@ -56,6 +60,8 @@
       D = { v: 1, dev: o.dev, t0: Date.now(), agreed: 0, env: env(), parts: {}, pf: {}, sec: {}, q: {}, para: {}, path: {}, aud: {},
             run: 0, idle: 0, n: 0, ev: [] };
     }
+    if (!D.seg) D.seg = {};
+    if (!D.alen) D.alen = {};
     if (o.agreed && !D.agreed) D.agreed = o.agreed;
     var root = o.root, alive = true, cur = -1, lastQ = '', lastInput = Date.now(), idleFrom = null, ticks = 0, volAt = 0;
     var VIS = {}, nextId = 1, io = null;
@@ -156,8 +162,16 @@
         var uid = uidOf(a), s = D.aud[uid] || (D.aud[uid] = [0, 0, 0, 0, 0, 0]), pos = Math.round(a.currentTime || 0), t = T();
         if (e.type === 'timeupdate') {
           var d = (a.currentTime || 0) - (a.__pos || 0);
-          if (!a.paused && d > 0 && d < 2) s[4] = Math.round((s[4] + d) * 10) / 10;
+          if (!a.paused && d > 0 && d < 2) {
+            s[4] = Math.round((s[4] + d) * 100) / 100;
+            // The segment of the recording heard: which parts were heard again.
+            var g = D.seg[uid] || (D.seg[uid] = []), b = Math.floor((a.__pos || 0) / SEG_S);
+            while (g.length <= b) g.push(0);
+            g[b] = Math.round((g[b] + d) * 100) / 100;
+          }
           a.__pos = a.currentTime || 0;
+        } else if (e.type === 'durationchange' || e.type === 'loadedmetadata') {
+          if (isFinite(a.duration) && a.duration > 0) D.alen[uid] = Math.round(a.duration);
         } else if (e.type === 'play') { s[0]++; push([t, 'p', uid, pos]); }
         else if (e.type === 'pause') { if (!a.ended) { s[1]++; push([t, 'x', uid, pos]); } }
         else if (e.type === 'ended') { s[5]++; push([t, 'e', uid, pos]); }
@@ -171,7 +185,8 @@
         }
       } catch (err) {}
     }
-    ['play', 'pause', 'ended', 'seeked', 'timeupdate', 'volumechange'].forEach(function (t) { root.addEventListener(t, aud, true); });
+    var AUD_EV = ['play', 'pause', 'ended', 'seeked', 'timeupdate', 'volumechange', 'durationchange', 'loadedmetadata'];
+    AUD_EV.forEach(function (t) { root.addEventListener(t, aud, true); });
 
     var timer = setInterval(tick, 1000);
     push([T(), 'r', (function () { try { return innerWidth + 'x' + innerHeight; } catch (e) { return ''; } })()]);
@@ -188,13 +203,16 @@
         var t = T(), q = D.q[k] || (D.q[k] = [uidOf(qel), null, null, 0, 0, 0]);
         var val = v == null ? '' : clip([].concat(v).join(','), 40), last = D.ev[D.ev.length - 1];
         var now = v == null ? [] : [].concat(v).map(function (x) { return clip(x, 40); }), prev = q[6] || [];
+        // For a question with a recording: where the recording was, and whether it was playing.
+        var part = partOf(qel), au = part && part.querySelector('audio'), apos = null, aplay = null;
+        if (au && au.src) { apos = Math.round(au.currentTime || 0); aplay = au.paused ? 0 : 1; }
         lastQ = k;
         // Typing: one event for a word, not one for each letter.
-        if (typed && last && last[1] === 'a' && last[2] === k && t - last[0] <= 8) { last[0] = t; last[3] = val; last[4] = o.left(); q[2] = t; q[6] = now; return; }
+        if (typed && last && last[1] === 'a' && last[2] === k && t - last[0] <= 8) { last[0] = t; last[3] = val; last[4] = o.left(); last[5] = apos; last[6] = aplay; q[2] = t; q[6] = now; return; }
         if (q[1] == null) { if (now.length) { q[1] = t; q[5] = ++D.n; } }
         else if (prev.length && !prev.every(function (x) { return now.indexOf(x) > -1; })) q[3]++;
         q[2] = t; q[6] = now;
-        push([t, 'a', k, val, o.left()]);
+        push([t, 'a', k, val, o.left(), apos, aplay]);
       },
       mark: function (r) {
         if (!alive) return;
@@ -235,7 +253,7 @@
         if (io) io.disconnect();
         VIS = {};
         ['pointerdown', 'keydown', 'wheel', 'touchstart', 'pointermove', 'scroll'].forEach(function (t) { document.removeEventListener(t, input, { capture: true }); });
-        ['play', 'pause', 'ended', 'seeked', 'timeupdate', 'volumechange'].forEach(function (t) { root.removeEventListener(t, aud, true); });
+        AUD_EV.forEach(function (t) { root.removeEventListener(t, aud, true); });
       }
     };
   }

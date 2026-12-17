@@ -3,7 +3,7 @@
  * activity record of the exam page (final/activity.js, which documents the record).
  *
  * window.ExamAnalysis.compute(attempts) takes the attempts of one exam, as the server's "review" request gives them
- * with act=1, and returns { items, parts, sections, students, rows, events, paras }; render(model, version) draws it
+ * with act=1, and returns { items, parts, sections, students, rows, events, paras, segs }; render(model, version) draws it
  * as HTML; csv(rows) makes a CSV file (UTF-8 with a BOM, for Excel, R and SPSS).
  *
  * Items are keyed by version and question number: the versions of an exam can have different passages.
@@ -14,12 +14,14 @@
  *   seconds on screen: while the exam ran and the page was in front, at least half the question in view;
  *   rapid: time to answer under 10% of the question's mean time to answer, and at most 10 s (normative threshold NT10,
  *     Wise & Ma, 2012), a common sign of a guess without effort;
- *   reliability: Cronbach's alpha of each section of each version (KR-20 when every question has one mark).
+ *   reliability: Cronbach's alpha of each section of each version (KR-20 when every question has one mark);
+ *   recordings: the seconds heard of each 5-second segment, as "times heard" (1 = heard once), and the share of
+ *     students who heard it again (more than 1.25 times); and for each question, where the recording was at the answer.
  */
 (function () {
   'use strict';
 
-  var MIN_N = 5;                       // reliability and discrimination need at least this many students
+  var MIN_N = 5, SEG_S = 5;                       // reliability and discrimination need at least this many students
   function nk(n) { return String(n == null ? '' : n).trim().replace(/[\u2013\u2014]/g, '-').replace(/\s+/g, ''); }
   function natural(a, b) { return String(a).localeCompare(String(b), 'en', { numeric: true }); }
   function esc(t) { return String(t == null ? '' : t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -57,7 +59,7 @@
 
   // The records of the student's computers as one: times become epoch ms.
   function merge(act) {
-    var M = { devs: [], env: [], q: {}, parts: {}, pf: {}, sec: {}, para: {}, path: {}, aud: {}, ev: [], run: 0, idle: 0, agreed: 0, cut: 0 };
+    var M = { devs: [], env: [], q: {}, parts: {}, pf: {}, sec: {}, para: {}, path: {}, aud: {}, seg: {}, alen: {}, ev: [], run: 0, idle: 0, agreed: 0, cut: 0 };
     Object.keys(act || {}).forEach(function (dev) {
       var D = act[dev];
       if (!D || typeof D !== 'object' || !D.t0) return;
@@ -82,6 +84,11 @@
         var a = M.path[u] || (M.path[u] = []);
         (D.path[u] || []).forEach(function (p) { a.push([abs(p[0]), p[1]]); });
       });
+      Object.keys(D.seg || {}).forEach(function (u) {
+        var a = M.seg[u] || (M.seg[u] = []);
+        (D.seg[u] || []).forEach(function (s, i) { a[i] = round((a[i] || 0) + (+s || 0), 2); });
+      });
+      Object.keys(D.alen || {}).forEach(function (u) { M.alen[u] = Math.max(M.alen[u] || 0, +D.alen[u] || 0); });
       Object.keys(D.aud || {}).forEach(function (u) {
         var a = M.aud[u] || (M.aud[u] = [0, 0, 0, 0, 0, 0]);
         (D.aud[u] || []).forEach(function (s, i) { a[i] = round(a[i] + (+s || 0), 1); });
@@ -94,7 +101,7 @@
   }
 
   function compute(attempts) {
-    var rows = [], events = [], paras = [], students = [];
+    var rows = [], events = [], paras = [], segs = [], students = [];
     var byItem = {}, byPart = {}, titles = {};
     (attempts || []).forEach(function (a) {
       var M = merge(a.act), res = marks(a.results), ans = {}, done = a.status === 'submitted';
@@ -104,12 +111,16 @@
       var since = function (t) { return t == null || start == null ? null : round((t - start) / 1000, 0); };
 
       // Time to answer: from the previous answer in the same part, or from the part opening.
-      var gap = {}, lastAt = {}, seen = {};
+      var gap = {}, lastAt = {}, seen = {}, apos = {}, aplay = {};
       M.ev.forEach(function (e) {
         if (e.kind !== 'a') return;
         var k = nk(e.e[2]), q = M.q[k], u = q ? q.uid : '';
         var from = lastAt[u] != null ? lastAt[u] : M.pf[u];
-        if (!seen[k] && e.e[3] !== '') { seen[k] = 1; if (from != null) gap[k] = round(Math.max(0, e.at - from) / 1000, 0); }
+        if (!seen[k] && e.e[3] !== '') {
+          seen[k] = 1;
+          if (from != null) gap[k] = round(Math.max(0, e.at - from) / 1000, 0);
+          if (e.e[5] != null) { apos[k] = e.e[5]; aplay[k] = e.e[6]; }
+        }
         lastAt[u] = e.at;
       });
       // The order of first answers: in the exam, and in each part.
@@ -137,7 +148,8 @@
           order: order[k] || null, order_in_part: inPart[k] || null, on_screen_s: q.vis != null ? q.vis : null,
           time_to_answer_s: gap[k] != null ? gap[k] : null,
           from_part_open_s: q.first != null && M.pf[u] != null ? round((q.first - M.pf[u]) / 1000, 0) : null,
-          part_s: u ? M.sec[tabOf(u)] || 0 : null, part_highlights: u ? hl[u] || 0 : null, rapid: null
+          part_s: u ? M.sec[tabOf(u)] || 0 : null, part_highlights: u ? hl[u] || 0 : null,
+          recording_at_answer_s: apos[k] != null ? apos[k] : null, answered_while_playing: aplay[k] != null ? aplay[k] : null, rapid: null
         };
         rows.push(row);
         if (!done || a.reset) return;
@@ -149,7 +161,7 @@
       // Parts: time, highlights, scroll path, paragraphs, recordings.
       if (M.devs.length && done && !a.reset) Object.keys(M.parts).forEach(function (u) {
         var P = byPart[a.ver + '|' + u] || (byPart[a.ver + '|' + u] = { ver: a.ver, part: u, n: 0, secs: [], hl: [], un: [], users: 0, back: [],
-          cover: [], para: [], phl: [], words: {}, aud: [], scores: [] });
+          cover: [], para: [], phl: [], words: {}, aud: [], scores: [], seg: [], alen: 0 });
         P.n++;
         P.secs.push(M.sec[tabOf(u)] || 0);
         var h = M.ev.filter(function (e) { return e.kind === 'h' && e.e[2] === u; });
@@ -173,6 +185,17 @@
           });
         }
         if (M.aud[u]) P.aud.push(M.aud[u]);
+        // The recording, segment by segment: every student with a record counts, 0 for a segment not heard.
+        if (M.aud[u]) {
+          var len = M.alen[u] || 0, sg = M.seg[u] || [], nseg = Math.max(sg.length, Math.ceil(len / SEG_S));
+          P.alen = Math.max(P.alen, len);
+          for (var j = 0; j < nseg; j++) {
+            var full = len ? Math.max(1, Math.min(SEG_S, len - j * SEG_S)) : SEG_S, heard = sg[j] || 0;
+            (P.seg[j] = P.seg[j] || []).push(heard / full);
+            segs.push({ exam: a.exam || '', id: a.id, name: a.name, ver: a.ver, part: u, part_title: M.parts[u], segment: j + 1,
+                        from_s: j * SEG_S, to_s: j * SEG_S + full, seconds_heard: heard, times_heard: round(heard / full, 2) });
+          }
+        }
         var got = 0, of = 0;
         Object.keys(M.q).forEach(function (k) { if (M.q[k].uid === u && res[k]) { got += res[k].got; of += res[k].m; } });
         if (of) P.scores.push(got / of);
@@ -222,6 +245,8 @@
         nAct: withAct.length,
         tta: median(gaps), screen: median(R.map(function (r) { return r.on_screen_s; })),
         changes: round(mean(R.map(function (r) { return r.changes; })), 2),
+        apos: median(R.map(function (r) { return r.recording_at_answer_s; })),
+        aplay: round(mean(R.map(function (r) { return r.answered_while_playing; })), 2),
         first: withAct.length ? round(withAct.filter(function (r) { return r.order_in_part === 1; }).length / withAct.length, 2) : null,
         rapid: round(mean(R.map(function (r) { return r.rapid; })), 2)
       };
@@ -238,7 +263,13 @@
         words: top.map(function (w) { return { w: w, n: P.words[w] }; }),
         plays: median(P.aud.map(function (a) { return a[0]; })), backs: round(mean(P.aud.map(function (a) { return a[2]; })), 1),
         seeks: round(mean(P.aud.map(function (a) { return a[3]; })), 1), heard: median(P.aud.map(function (a) { return a[4]; })),
-        ended: P.aud.length ? round(P.aud.filter(function (a) { return a[5] > 0; }).length / P.aud.length, 2) : null
+        ended: P.aud.length ? round(P.aud.filter(function (a) { return a[5] > 0; }).length / P.aud.length, 2) : null,
+        alen: P.alen,
+        segs: P.seg.map(function (a, j) {
+          return { i: j, from: j * SEG_S, times: round(mean(a), 2), again: round(a.filter(function (x) { return x > 1.25; }).length / a.length, 2),
+                   qs: items.filter(function (it) { return it.ver === P.ver && it.part === P.part && it.apos != null && Math.floor(it.apos / SEG_S) === j; })
+                     .map(function (it) { return it.item; }) };
+        })
       };
     }).sort(function (x, y) { return natural(x.ver, y.ver) || natural(x.part, y.part); });
 
@@ -263,10 +294,11 @@
         sections.push({ ver: v, section: s || 'All questions', items: k, n: people.length, alpha: round(al, 2), mean: round(mean(tot), 1) });
       });
     });
-    return { items: items, parts: parts, sections: sections, students: students, rows: rows, events: events, paras: paras };
+    return { items: items, parts: parts, sections: sections, students: students, rows: rows, events: events, paras: paras, segs: segs };
   }
 
   // ---------------------------------------------------------------- drawing
+  function clock(s) { s = Math.round(s || 0); return Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); }
   function fmtS(s) { if (s == null) return '–'; s = Math.round(s); return s < 60 ? s + ' s' : Math.floor(s / 60) + ' min ' + ('0' + s % 60).slice(-2) + ' s'; }
   function pct(x) { return x == null ? '–' : Math.round(x * 100) + '%'; }
   function num(x) { return x == null ? '–' : String(x); }
@@ -291,12 +323,14 @@
       '<th title="Mean number of changes after the first answer">Changes</th>' +
       '<th title="Share of students who answered this question first in its part">First in part</th>' +
       '<th title="Share of very fast answers: under 10% of the mean time to answer, at most 10 s (possible guesses)">Rapid</th>' +
+      '<th title="Questions with a recording: median position of the recording when the question was first answered, and the share of students whose recording was playing then">Recording at answer</th>' +
       '<th title="Answers given, most common first; the correct answer is marked">Answers</th></tr></thead><tbody>' +
       items.map(function (it) {
         var cls = it.p == null ? '' : it.p < 0.3 ? 'lo' : it.p > 0.85 ? 'hi' : '';
         return '<tr><td>' + esc(it.ver) + '</td><td><b>' + esc(it.item) + '</b></td><td class="pt">' + esc(it.title || it.part) + '</td><td>' + it.n + '</td>' +
           '<td class="' + cls + '">' + num(it.p) + '</td><td class="' + (it.r != null && it.r < 0.2 ? 'lo' : '') + '">' + num(it.r) + '</td><td>' + pct(it.blank) + '</td>' +
           '<td>' + fmtS(it.tta) + '</td><td>' + fmtS(it.screen) + '</td><td>' + num(it.changes) + '</td><td>' + pct(it.first) + '</td><td>' + pct(it.rapid) + '</td>' +
+          '<td>' + (it.apos != null ? clock(it.apos) + ' (playing ' + pct(it.aplay) + ')' : '–') + '</td>' +
           '<td class="dist">' + it.dist.slice(0, 6).map(function (d) { return '<span class="' + (d.ok ? 'ok' : '') + '">' + esc(d.v) + (d.ok ? ' \u2713' : '') + ' <b>' + d.n + '</b></span>'; }).join(' ') + '</td></tr>';
       }).join('') + '</tbody></table>';
 
@@ -310,6 +344,16 @@
         var detail = p.para.length ? '<details><summary>Paragraphs and highlighted words</summary><div class="paras">' +
           p.para.map(function (x) { var w = Math.min(100, x.s / Math.max.apply(null, p.para.map(function (y) { return y.s || 1; })) * 100); return '<div><span>\u00b6' + x.i + '</span><i style="width:' + w + '%"></i><span>' + fmtS(x.s) + (x.hl ? ' \u00b7 ' + x.hl + ' highlights' : '') + '</span></div>'; }).join('') +
           '</div>' + (p.words.length ? '<p class="fine">Most highlighted: ' + p.words.map(function (w) { return '\u201c' + esc(w.w) + '\u201d (' + w.n + ')'; }).join(', ') + '</p>' : '') + '</details>' : '';
+        if (p.segs.length) {
+          var top = Math.max.apply(null, p.segs.map(function (x) { return x.times || 0; }).concat([1]));
+          var most = p.segs.slice().sort(function (x, y) { return (y.again || 0) - (x.again || 0); }).filter(function (x) { return x.again > 0; }).slice(0, 3);
+          detail = '<details><summary>The recording, 5 seconds at a time: times heard, replays, and where questions were answered</summary>' +
+            (most.length ? '<p class="fine">Most replayed: ' + most.map(function (x) { return clock(x.from) + '\u2013' + clock(x.from + SEG_S) + ' (' + pct(x.again) + ' of students)'; }).join(', ') + '</p>' : '') +
+            '<div class="paras segs">' + p.segs.map(function (x) {
+              return '<div><span>' + clock(x.from) + '</span><i style="width:' + Math.min(100, (x.times || 0) / top * 100) + '%"></i><span>\u00d7' + num(x.times) +
+                (x.again ? ' \u00b7 again ' + pct(x.again) : '') + (x.qs.length ? ' \u00b7 <b>Q' + x.qs.map(esc).join(', Q') + '</b>' : '') + '</span></div>';
+            }).join('') + '</div></details>';
+        }
         return '<tr><td>' + esc(p.ver) + '</td><td class="pt">' + esc(p.title) + detail + '</td><td>' + p.n + '</td><td>' + pct(p.score) + '</td><td>' + fmtS(p.secs) + '</td>' +
           '<td>' + (p.kind === 'reading' ? pct(p.users) : '–') + '</td><td>' + (p.kind === 'reading' ? num(p.hl) + ' (' + num(p.removed) + ')' : '–') + '</td>' +
           '<td>' + (p.kind === 'reading' ? num(p.back) : '–') + '</td><td>' + (p.kind === 'reading' ? pct(p.cover) : '–') + '</td><td class="pt">' + rec + '</td></tr>';

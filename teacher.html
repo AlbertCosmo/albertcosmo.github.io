@@ -127,6 +127,7 @@
   table.an details{margin-top:4px; font-size:13px}
   .paras div{display:grid; grid-template-columns:36px 1fr 150px; gap:8px; align-items:center; margin:2px 0}
   .paras i{display:block; height:9px; border-radius:3px; background:var(--accent); opacity:.7}
+  .paras.segs div{grid-template-columns:44px 1fr 230px; margin:1px 0}
   @media print{
     #login, .tabs, #control, #papers > h1, #papers > .sub, .pside, .noprint{display:none!important}
     body{background:#fff; color:#000} .wrap{max-width:none; padding:0} .pgrid{display:block; margin:0}
@@ -234,6 +235,7 @@
         <button type="button" class="alt" data-csv="rows">Download: one row per student and question</button>
         <button type="button" class="alt" data-csv="events">Download: events</button>
         <button type="button" class="alt" data-csv="paras">Download: time on each paragraph</button>
+        <button type="button" class="alt" data-csv="segs">Download: recordings, 5 seconds at a time</button>
       </div>
       <p class="upd" id="astat"></p>
       <div id="aout" class="ascroll"></div>
@@ -243,7 +245,7 @@
 
 <script src="final/config.js?v=20261215"></script>
 <script src="assets/papers.js?v=20261217"></script>
-<script src="assets/exam-analysis.js?v=20261218"></script>
+<script src="assets/exam-analysis.js?v=20261218b"></script>
 <script>
 (function () {
   'use strict';
@@ -525,7 +527,7 @@
         AN.model.students.forEach(function (s) { if (!codes[s.id]) codes[s.id] = 'S' + ('00' + (++n)).slice(-3); });
         rows = rows.map(function (r) { var o = {}; Object.keys(r).forEach(function (k) { o[k] = k === 'name' ? '' : k === 'id' ? codes[r.id] || '' : r[k]; }); return o; });
       }
-      var name = { rows: 'questions', events: 'events', paras: 'paragraphs' }[b.dataset.csv];
+      var name = { rows: 'questions', events: 'events', paras: 'paragraphs', segs: 'recordings' }[b.dataset.csv];
       var blob = new Blob([window.ExamAnalysis.csv(rows)], { type: 'text/csv;charset=utf-8' }), u = URL.createObjectURL(blob), a = document.createElement('a');
       a.href = u; a.download = AN.exam + (ver ? '-' + ver : '') + '-' + name + '.csv';
       document.body.appendChild(a); a.click();

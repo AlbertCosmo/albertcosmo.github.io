@@ -91,6 +91,13 @@ test('final exam server', async (t) => {
       assert.deepEqual(r.sections.map((x) => [x.title, x.score, x.outOf]), [['Reading', 10, 10], ['Listening', 10, 10]]);
     }
     assert.equal(vers.size, 4);
+    // Signing in again after submitting: the exam does not open, and the score is not given again.
+    const again = gas.post({ a: 'start', id: '410000001', pin: PIN, d: dev(1), name: 'Amy' });
+    assert.deepEqual(Object.keys(again).sort(), ['again', 'id', 'name', 'ok', 'state']);
+    assert.equal(again.state, 'submitted');
+    const other = gas.post({ a: 'start', id: '410000001', pin: PIN, d: dev(9), name: 'Amy' });
+    assert.equal(other.state, 'submitted');
+    assert.equal(other.score, undefined, 'nor on another computer');
     const rw = row('410000001');
     assert.equal(rw.Status, 'submitted');
     assert.equal(rw['Out of'], 20);
