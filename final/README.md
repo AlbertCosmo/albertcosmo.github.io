@@ -59,12 +59,14 @@ This needs the exam page and `final-exam.gs` of 18 December. With an older serve
 
 ## Exam attendance in the Roll Call app (`rollcall/`)
 
-In Roll Call, choose the class and the exam day, then press **Final exam** and type the Teacher passphrase (kept only until the app is closed).
+In Roll Call, choose the class and the exam day, then press **Final exam** and type the Teacher passphrase (kept only until the app is closed). The teacher page links to Roll Call too (**attendance in Roll Call**, at the top).
 
 - A student counts as having taken the exam if they **started it on that day**, matched by student number (spaces, letter case and leading zeros do not matter). A student whose exam was reset counts too.
 - **Mark present** ticks everyone who took it. Marks can still be changed by hand.
-- The report (**Show absent**, and the saved CSV) then shows each student's exam status (submitted, in the exam, paused, reset), and flags anyone marked absent who took the exam, or marked present with no exam record. Students who took it with this class but are not on its roll call list are listed separately.
+- Each time **Final exam** is opened, the records are taken again, so students who started since are counted (and **Refresh** does the same). The view says when the records were taken.
+- The report (**Show absent**, and the saved CSV) then shows each student's exam status (submitted, in the exam, paused, reset), and flags anyone marked absent who took the exam, or marked present with no exam record. Students who took it with this class but are not on its roll call list are listed separately. The report says when the exam records were taken. If some students were still in the exam then, opening the report takes the records again (at most once a minute, while the passphrase is still known), so that the report and the CSV show who has submitted since. Offline, it keeps the records it has.
 - With a passphrase of 12 characters or more, any exam can be chosen (as in the preview page), and reset rows count. With a shorter one, only the exam in Settings, without reset rows.
+- An exam server set up before 15 December (an older `final-exam.gs`) also gives only the exam in Settings, without reset rows; Roll Call says so. Update the script (see [Setting up, once](#setting-up-once)) to choose any exam.
 - Students of the class who started the exam on other days are shown as dates; press one to go to that day.
 
 ## Moving a student to another computer
@@ -211,7 +213,7 @@ node final/tools/test/api.mjs          # the server: marking, PIN, pause and mov
 node final/tools/test/e2e.mjs          # the pages in Chromium (needs Playwright): the whole flow above, the activity record and the analysis
 node final/tools/test/preview.mjs      # the preview page in Chromium: every quiz page, students' answers, exam papers
 node final/tools/test/teacher-papers.mjs   # the teacher page's Quizzes and exams tab in Chromium: the linked quizzes and exams, keys
-node final/tools/test/rollcall.mjs     # Roll Call's Final exam link in Chromium: matching, marking present, the report and CSV
+node final/tools/test/rollcall.mjs     # Roll Call's Final exam link in Chromium: matching, marking present, the report and CSV, records taken again, older servers
 ```
 
 The tests build the demo and a small exam with every question type into a temporary folder, with test keys.
