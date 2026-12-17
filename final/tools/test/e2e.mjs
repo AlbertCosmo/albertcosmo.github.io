@@ -6,6 +6,7 @@
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { mkdirSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import { join } from 'node:path';
 import { FINAL, ROOT, KEY_DEMO, KEY_TYPES, KEY_SEQ, tempDir, build, typesSource, seqSource, makeGas, answerSheet, score } from './util.mjs';
 import { startServers } from './servers.mjs';
@@ -488,44 +489,76 @@ try {
     assert.equal(gas.sheet('Attempts').records().filter((r) => String(r['Student no.']) === '410000009').length, 1, 'still one attempt');
   });
 
-  await step('teacher: exam analysis from the marks and activity records, and the CSV downloads', async () => {
+  await step('teacher: exam analysis (filters, charts, one student, a passage, a recording, a question) and all the data as a ZIP', async () => {
     await tp.click('.tabs button[data-tab="analysis"]');
-    await tp.waitForSelector('#aout table.an');
+    await tp.waitForSelector('#aout .afil');
     await tp.selectOption('#aexam', 'demo');
-    await tp.waitForFunction(() => /^demo: \d+ rows, [1-9]\d* with an activity record/.test(document.querySelector('#astat').textContent), null, { timeout: 15000 });
-    const tables = tp.locator('#aout table.an');
-    assert.equal(await tables.count(), 4);
-    assert.ok(await tables.nth(1).locator('tbody tr').count() >= 10, 'a row for each question');
-    const amy = tables.nth(3).locator('tr', { hasText: '410000001' });
-    assert.match(await amy.textContent(), /Amy Chen.*18 \/ 20/);
-    assert.equal((await amy.locator('td').nth(7).textContent()).trim(), '2', 'two highlights');
-    assert.match(await tables.nth(2).textContent(), /Reading/);
+    await tp.waitForFunction(() => /^demo: \d+ rows, [1-9]\d* with an activity record\.[^]*\d\.$/.test(document.querySelector('#astat').textContent), null, { timeout: 15000 });
+    await tp.waitForSelector('#aout figure.ch');
+    const F = (f) => `#aout select[data-f="${f}"]`;
+    const caps = () => tp.$$eval('#aout figcaption', (e) => e.map((x) => x.textContent));
+    // The question types come from the paper.
+    const types = await tp.$$eval(F('type') + ' option', (o) => o.map((x) => x.textContent));
+    assert.ok(['True / False', 'Gap fill (typed)', 'Multiple choice (one)'].every((t) => types.includes(t)), JSON.stringify(types));
+    let c = await caps();
+    assert.ok(['How many students got each score (%)', 'Share right, by question type', 'Share right, by passage and recording',
+      'Median time on each passage and recording (exam running)', 'Share right, each question (low = hard)', 'Median time to answer, each question (seconds)'].every((x) => c.includes(x)), JSON.stringify(c));
+    assert.ok(await tp.locator('#aout svg .bar').count() > 10, 'columns drawn');
+    // Hovering a column shows its numbers.
+    await tp.locator('#aout svg .mk').nth(12).hover();
+    assert.match(await tp.textContent('#aout .atip'), /question \d+.*\n.*Right: /s);
     if (SHOTS) await tp.screenshot({ path: join(SHOTS, '20-analysis.png'), fullPage: true });
-    const csvOf = async (kind) => {
-      const [dl] = await Promise.all([tp.waitForEvent('download'), tp.click(`#analysis [data-csv="${kind}"]`)]);
-      return { name: dl.suggestedFilename(), text: readFileSync(await dl.path(), 'utf8') };
+    // One student: the timeline, the comparison, the highlights.
+    await tp.selectOption(F('sid'), '410000001');
+    await tp.waitForSelector('#aout h2:text("Amy Chen (410000001)")');
+    c = await caps();
+    assert.ok(c.includes('When each question was first answered (minutes after the start)'), JSON.stringify(c));
+    assert.equal(await tp.locator('#aout .sv .ok').count() + await tp.locator('#aout .sv .no').count(), 20, 'a mark for each question');
+    assert.equal(await tp.locator('#aout .sv .no').count(), 2, 'questions 1 and 20 wrong');
+    assert.match(await tp.textContent('#aout'), /\(removed\)/);
+    // Her recording, 5 seconds at a time.
+    await tp.selectOption(F('part'), '1-0');
+    assert.ok((await caps()).some((x) => /^Seconds heard of each 5 seconds of Listening/.test(x)));
+    if (SHOTS) await tp.screenshot({ path: join(SHOTS, '21-analysis-student.png'), fullPage: true });
+    // All students, a reading passage: paragraphs and highlighted words; then one question.
+    await tp.selectOption(F('sid'), '');
+    await tp.selectOption(F('part'), '0-0');
+    c = await caps();
+    assert.ok(c.includes('Mean seconds on each paragraph') && c.includes('Highlights in each paragraph (all students)'), JSON.stringify(c));
+    const q = await tp.$eval(F('item'), (s) => s.options[1].value);
+    await tp.selectOption(F('item'), q);
+    assert.ok((await caps()).includes('Answers given'));
+    assert.match(await tp.textContent('#aout'), /correct answer: /);
+    // The class filter keeps only that class.
+    await tp.selectOption(F('item'), ''); await tp.selectOption(F('part'), '');
+    const classes = await tp.$$eval(F('cls') + ' option', (o) => o.map((x) => x.value).filter(Boolean));
+    assert.ok(classes.includes('84202'));
+    await tp.selectOption(F('cls'), '84202');
+    assert.ok((await tp.$$eval(F('sid') + ' option', (o) => o.length)) >= 2);
+    await tp.selectOption(F('cls'), '');
+    // All the data: a ZIP with the CSV files, the raw data and a codebook (never the Exam key).
+    const zipOf = async () => {
+      const [dl] = await Promise.all([tp.waitForEvent('download'), tp.click('#aout [data-dl="zip"]')]);
+      const path = await dl.path();
+      const list = execFileSync('python3', ['-c', 'import zipfile,sys,json; z=zipfile.ZipFile(sys.argv[1]); assert z.testzip() is None; print(json.dumps({n: z.read(n).decode("utf-8") for n in z.namelist()}))', path], { maxBuffer: 1 << 26 });
+      return { name: dl.suggestedFilename(), files: JSON.parse(list) };
     };
-    const q = await csvOf('rows');
-    assert.equal(q.name, 'demo-questions.csv');
-    assert.match(q.text, /^\ufeffexam,id,name,cls,ver,status,score,outOf,item,part,part_title,section,mark,marks,answer,first_s,last_s,changes,order,order_in_part,on_screen_s,time_to_answer_s,from_part_open_s,part_s,part_highlights,recording_at_answer_s,answered_while_playing,rapid\r\n/);
-    const amyRows = q.text.split('\r\n').filter((l) => /^demo,410000001,/.test(l));
-    assert.equal(amyRows.length, 20, 'one row for each question');
-    assert.match(amyRows[0], /^demo,410000001,Amy Chen,84202,[A-D],submitted,18,20,1,0-0,Reading[^,]*,Reading,0,1,/);
-    const ev = await csvOf('events');
-    assert.match(ev.text, /,highlight,0-0,Reading[^,]*,\d+,\d*,/);
-    assert.match(ev.text, /,highlight removed,0-0,/);
-    assert.match(await tables.nth(2).textContent(), /The recording, 5 seconds at a time/);
-    const sg = await csvOf('segs');
-    assert.equal(sg.name, 'demo-recordings.csv');
-    assert.match(sg.text, /^\ufeffexam,id,name,ver,part,part_title,segment,from_s,to_s,seconds_heard,times_heard\r\n/);
-    assert.match(sg.text, /\r\ndemo,410000001,Amy Chen,[A-D],1-0,Listening[^,]*,1,0,5,\d/);
-    const pa = await csvOf('paras');
-    assert.match(pa.text, /^\ufeffexam,id,name,ver,part,part_title,paragraph,seconds,highlights\r\n/);
-    // Without names: students become S001, S002...
-    await tp.check('#anon');
-    const an = await csvOf('rows');
-    assert.doesNotMatch(an.text, /Amy Chen|410000001/);
-    assert.match(an.text, /\r\ndemo,S\d{3},,/);
+    const z = await zipOf();
+    assert.equal(z.name, 'demo-all-data.zip');
+    assert.deepEqual(Object.keys(z.files), ['README.txt', 'students.csv', 'answers-and-times.csv', 'questions.csv', 'passages-and-recordings.csv', 'reliability.csv', 'events.csv', 'paragraphs.csv', 'recordings.csv', 'raw-data.json']);
+    assert.match(z.files['answers-and-times.csv'], /^\ufeffexam,id,name,cls,ver,status,score,outOf,item,type,type_label,question,correct_answer,part,part_title,section,mark,marks,answer,first_s,/);
+    assert.match(z.files['answers-and-times.csv'], /\r\ndemo,410000001,Amy Chen,84202,[A-D],submitted,18,20,1,/);
+    assert.ok(z.files['answers-and-times.csv'].split('\r\n').some((l) => /^demo,410000001,.*,gap,Gap fill \(typed\),.*,[a-z-]+( \/ [a-z-]+)*,/.test(l)), 'the accepted answers of a typed question');
+    assert.match(z.files['events.csv'], /,highlight,0-0,/);
+    assert.match(z.files['recordings.csv'], /\r\ndemo,410000001,Amy Chen,[A-D],1-0,Listening[^,]*,1,0,5,\d/);
+    const raw = JSON.parse(z.files['raw-data.json']);
+    assert.ok(raw.attempts.find((x) => x.id === '410000001').act, 'the activity records are in the raw data');
+    assert.ok(!JSON.stringify(z.files).includes(KEY_DEMO), 'no Exam key in the download');
+    // Without names.
+    await tp.check('#aout [data-f="anon"]');
+    const za = await zipOf();
+    assert.doesNotMatch(JSON.stringify(za.files), /Amy Chen|410000001/);
+    assert.match(za.files['students.csv'], /\r\ndemo,S\d{3},,/);
   });
 
   assert.deepEqual(errors, [], 'no errors in the pages');

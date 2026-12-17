@@ -2,9 +2,11 @@
  * Exam analysis for the teacher page: item statistics from the marks and answers, and how students worked, from the
  * activity record of the exam page (final/activity.js, which documents the record).
  *
- * window.ExamAnalysis.compute(attempts) takes the attempts of one exam, as the server's "review" request gives them
- * with act=1, and returns { items, parts, sections, students, rows, events, paras, segs }; render(model, version) draws it
- * as HTML; csv(rows) makes a CSV file (UTF-8 with a BOM, for Excel, R and SPSS).
+ * window.ExamAnalysis.mount(element, review, meta) draws the analysis of one exam: filters (class, version, student,
+ * passage or recording, question type, question), charts and tables for the choice, and the downloads (all the data, as
+ * a ZIP of CSV files with the raw data and a codebook). review: the server's "review" answer with act=1; meta: the
+ * questions of the paper (paperMeta(E), E from Papers.openExam), for the question types, texts and correct answers.
+ * compute(attempts, meta) gives the numbers: { items, parts, sections, students, rows, events, paras, segs }.
  *
  * Items are keyed by version and question number: the versions of an exam can have different passages.
  * Measures (each for one student and one question, then summarised over the students who submitted):
@@ -100,7 +102,12 @@
     return M;
   }
 
-  function compute(attempts) {
+  var TYPES = { tf: 'True / False', tfng: 'True / False / Not given', yng: 'Yes / No / Not given', mc: 'Multiple choice (one)',
+    mcq: 'Multiple choice (one)', multi: 'Multiple choice (several)', gap: 'Gap fill (typed)', box: 'Word box', sel: 'Matching (list)' };
+  function typeLabel(t) { return TYPES[t] || (t ? t : 'Unknown'); }
+  // meta: { version: { question: { t: type, text, ans: correct answer } } }, from the exam paper (see paperMeta).
+  function compute(attempts, meta) {
+    meta = meta || {};
     var rows = [], events = [], paras = [], segs = [], students = [];
     var byItem = {}, byPart = {}, titles = {};
     (attempts || []).forEach(function (a) {
@@ -139,10 +146,11 @@
       var total = 0;
       keys.forEach(function (k) { if (res[k]) total += res[k].got; });
       keys.forEach(function (k) {
-        var q = M.q[k] || {}, u = q.uid || '', r = res[k], title = M.parts[u] || '';
+        var q = M.q[k] || {}, u = q.uid || '', r = res[k], title = M.parts[u] || '', mq = (meta[a.ver] || {})[k] || {};
         var row = {
           exam: a.exam || '', id: a.id, name: a.name, cls: a.cls, ver: a.ver, status: a.reset ? 'reset' : a.status,
-          score: a.score, outOf: a.outOf, item: k, part: u, part_title: title, section: sectionOf(title),
+          score: a.score, outOf: a.outOf, item: k, type: mq.t || '', type_label: mq.t ? typeLabel(mq.t) : '', question: mq.text || '',
+          correct_answer: mq.ans == null ? '' : valText(mq.ans), part: u, part_title: title, section: sectionOf(title),
           mark: r ? r.got : null, marks: r ? r.m : null, answer: valText(ans[k]),
           first_s: since(q.first), last_s: since(q.last), changes: q.first != null ? q.changes : null,
           order: order[k] || null, order_in_part: inPart[k] || null, on_screen_s: q.vis != null ? q.vis : null,
@@ -217,6 +225,7 @@
 
       students.push({
         id: a.id, name: a.name, cls: a.cls, ver: a.ver, status: a.reset ? 'reset' : a.status, score: a.score, outOf: a.outOf, used: a.used,
+        pct: a.outOf ? round(a.score / a.outOf, 3) : null, start: start, ev: M.ev, seg: M.seg, alen: M.alen, para: M.para, sec: M.sec, parts: M.parts,
         devices: M.devs.length, run: M.run, idle: M.idle, agreed: M.agreed, cut: M.cut,
         hl: M.ev.filter(function (e) { return e.kind === 'h'; }).length, screen: M.env.length ? M.env[0].vp || '' : '', touch: M.env.some(function (e) { return e.touch > 0; })
       });
@@ -237,8 +246,10 @@
         if (r.marks && r.mark >= r.marks) right[v] = 1;
       });
       var withAct = R.filter(function (r) { return r.part; });
+      var mq = (meta[it.ver] || {})[it.item] || {};
       return {
         ver: it.ver, item: it.item, part: it.part, title: titles[it.ver + '|' + it.part] || '', section: sectionOf(titles[it.ver + '|' + it.part]),
+        type: mq.t || '', text: mq.text || '', ans: mq.ans == null ? '' : valText(mq.ans),
         n: R.length, marks: m, p: round(mean(sc) / m, 2), r: R.length >= MIN_N ? round(pearson(sc, rest), 2) : null,
         blank: round(R.filter(function (r) { return r.answer === ''; }).length / R.length, 2),
         dist: Object.keys(dist).sort(function (x, y) { return dist[y] - dist[x]; }).map(function (v) { return { v: v, n: dist[v], ok: !!right[v] }; }),
@@ -297,78 +308,422 @@
     return { items: items, parts: parts, sections: sections, students: students, rows: rows, events: events, paras: paras, segs: segs };
   }
 
+  // ---------------------------------------------------------------- the questions of the paper
+  // From the exam opened with its key (assets/papers.js, openExam): the type, the text and the correct answer of each question.
+  function paperMeta(E) {
+    var meta = {};
+    function strip(h) { return String(h == null ? '' : h).replace(/<[^>]+>/g, ' ').replace(/&nbsp;/g, ' ').replace(/&amp;/g, '&').replace(/\s+/g, ' ').trim(); }
+    try {
+      (E.versions || []).forEach(function (v) {
+        var m = meta[v] = {}, src = E.source && E.source.versions && E.source.versions[v], ans = {};
+        if (src) src.sections.forEach(function (s) { s.parts.forEach(function (p) { p.groups.forEach(function (g) { g.qs.forEach(function (q) {
+          ans[nk(q.n)] = q.a != null ? q.a : q.acc ? [].concat(q.acc).join(' / ') : undefined;     // typed answers: every accepted answer
+        }); }); }); });
+        (E.papers[v].sections || []).forEach(function (s) { s.parts.forEach(function (p) { p.groups.forEach(function (g) { g.qs.forEach(function (q) {
+          var t = !q.t ? 'mc' : q.t === 'mcq' ? 'mc' : q.t;
+          var text = strip(q.q || '') || strip((q.pre || '') + ' ___ ' + (q.post || ''));
+          m[nk(q.n)] = { t: t, text: text.length > 140 ? text.slice(0, 139) + '\u2026' : text, ans: ans[nk(q.n)] };
+        }); }); }); });
+      });
+    } catch (e) {}
+    return meta;
+  }
+
   // ---------------------------------------------------------------- drawing
+  // Charts are plain HTML and SVG, one measure each (no second axis), single-hue bars; right and wrong are shown with
+  // a mark (✓ circle, ✗ cross) as well as a colour. Every mark has a tooltip (data-tip); every chart has a table below.
   function clock(s) { s = Math.round(s || 0); return Math.floor(s / 60) + ':' + ('0' + s % 60).slice(-2); }
   function fmtS(s) { if (s == null) return '–'; s = Math.round(s); return s < 60 ? s + ' s' : Math.floor(s / 60) + ' min ' + ('0' + s % 60).slice(-2) + ' s'; }
   function pct(x) { return x == null ? '–' : Math.round(x * 100) + '%'; }
   function num(x) { return x == null ? '–' : String(x); }
-  function render(model, ver) {
-    var pick = function (a) { return ver ? a.filter(function (x) { return x.ver === ver; }) : a; };
-    var items = pick(model.items), parts = pick(model.parts), secs = pick(model.sections), studs = pick(model.students);
-    var withAct = studs.filter(function (s) { return s.devices; }).length;
-    var h = '<p class="fine">' + studs.length + ' students' + (ver ? ' with version ' + esc(ver) : '') + '; ' + withAct + ' with an activity record. ' +
-      'Statistics use submitted exams only (not reset ones); reliability and discrimination need ' + MIN_N + ' or more students. Hover over a column heading for what it means.</p>';
+  function attr(t) { return esc(t).replace(/\n/g, '&#10;'); }
 
-    h += '<h2>Reliability</h2><table class="an"><thead><tr><th>Version</th><th>Section</th><th title="Questions">Qs</th><th title="Students">n</th>' +
-      '<th title="Cronbach\'s alpha (KR-20 when each question has one mark). 0.7 or more is usually wanted for a class test.">Alpha</th><th>Mean score</th></tr></thead><tbody>' +
-      secs.map(function (s) { return '<tr><td>' + esc(s.ver) + '</td><td>' + esc(s.section) + '</td><td>' + s.items + '</td><td>' + s.n + '</td><td class="' + (s.alpha != null && s.alpha < 0.6 ? 'lo' : '') + '">' + num(s.alpha) + '</td><td>' + num(s.mean) + '</td></tr>'; }).join('') +
-      '</tbody></table>';
+  // Horizontal bars, for a few categories with long names. d: [{ label, value, text, tip, ref, cls }]; ref: a tick (e.g. the group's mean).
+  function hbars(title, d, o) {
+    o = o || {};
+    var max = o.max || Math.max.apply(null, d.map(function (x) { return Math.max(x.value || 0, x.ref || 0); }).concat([1e-9]));
+    return '<figure class="ch"><figcaption>' + title + '</figcaption>' + (o.legend || '') + '<div class="hb">' + d.map(function (x) {
+      var w = x.value == null ? 0 : Math.max(0, Math.min(100, x.value / max * 100));
+      return '<div class="hr" data-tip="' + attr(x.tip || (x.label + ': ' + x.text)) + '"><span class="hl">' + esc(x.label) + '</span>' +
+        '<span class="ht"><i class="' + (x.cls || '') + '" style="width:' + w + '%"></i>' +
+        (x.ref != null ? '<b class="ref" style="left:' + Math.min(100, x.ref / max * 100) + '%"></b>' : '') + '</span>' +
+        '<span class="hv">' + esc(x.text) + '</span></div>';
+    }).join('') + '</div></figure>';
+  }
+  // Columns, for many categories (questions, segments). d: [{ label, value, tip, cls }].
+  function cols(title, d, o) {
+    o = o || {};
+    var H = o.h || 170, L = 44, B = 24, T = 8, bw = Math.max(8, Math.min(28, 1150 / Math.max(1, d.length))), W = L + d.length * bw + 8;
+    var max = o.max || Math.max.apply(null, d.map(function (x) { return x.value || 0; }).concat([o.int ? 1 : 1e-9]));
+    if (o.int) max = Math.max(1, Math.ceil(max));
+    var every = Math.max(1, Math.ceil(30 / bw)), fr = o.int && max < 4 ? [0, 1] : [0, 0.5, 1];
+    var y = function (v) { return T + (H - T - B) * (1 - Math.min(1, Math.max(0, v / max))); };
+    var g = '';
+    fr.forEach(function (f) {
+      var yy = y(max * f);
+      g += '<line class="grid" x1="' + L + '" x2="' + W + '" y1="' + yy + '" y2="' + yy + '"/><text class="ax" x="' + (L - 5) + '" y="' + (yy + 4) + '" text-anchor="end">' + esc(o.fmt ? o.fmt(max * f) : round(max * f, 1)) + '</text>';
+    });
+    d.forEach(function (x, i) {
+      var x0 = L + i * bw + 1, w = Math.max(2, bw - 2), v = x.value == null ? 0 : x.value, yy = y(v), h = Math.max(0, H - B - yy);
+      g += '<g class="mk" data-tip="' + attr(x.tip || '') + '"><rect class="hit" x="' + (L + i * bw) + '" y="' + T + '" width="' + bw + '" height="' + (H - T - B) + '"/>' +
+        (x.value == null ? '' : '<path class="bar ' + (x.cls || '') + '" d="' + roundTop(x0, yy, w, h) + '"/>') + '</g>';
+      if (i % every === 0) g += '<text class="ax" x="' + (x0 + w / 2) + '" y="' + (H - 8) + '" text-anchor="middle">' + esc(x.label) + '</text>';
+    });
+    return '<figure class="ch"><figcaption>' + title + '</figcaption>' + (o.legend || '') +
+      '<div class="sv"><svg viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' + attr(title) + '">' + g + '</svg></div></figure>';
+  }
+  function roundTop(x, y, w, h) {
+    var r = Math.min(4, w / 2, h);
+    return 'M' + x + ',' + (y + h) + 'V' + (y + r) + 'Q' + x + ',' + y + ' ' + (x + r) + ',' + y + 'H' + (x + w - r) + 'Q' + (x + w) + ',' + y + ' ' + (x + w) + ',' + (y + r) + 'V' + (y + h) + 'Z';
+  }
+  // One student's answers in time: x = minutes after the start, y = question (in order); ✓ circle or ✗ cross.
+  function timeline(title, pts, qs, o) {
+    var W = 900, H = Math.max(200, Math.min(520, qs.length * 9 + 60)), L = 44, B = 28, T = 10;
+    var maxX = Math.max.apply(null, pts.map(function (p) { return p.x; }).concat([1]));
+    var X = function (v) { return L + (W - L - 12) * v / maxX; }, Y = function (i) { return T + (H - T - B) * (qs.length > 1 ? i / (qs.length - 1) : 0.5); };
+    var g = '', step = maxX > 40 ? 10 : maxX > 15 ? 5 : maxX > 6 ? 2 : 1;
+    for (var m = 0; m <= maxX; m += step) g += '<line class="grid" x1="' + X(m) + '" x2="' + X(m) + '" y1="' + T + '" y2="' + (H - B) + '"/><text class="ax" x="' + X(m) + '" y="' + (H - 10) + '" text-anchor="middle">' + m + ' min</text>';
+    var ev = Math.max(1, Math.ceil(qs.length / 20));
+    qs.forEach(function (q, i) { if (i % ev === 0) g += '<text class="ax" x="' + (L - 6) + '" y="' + (Y(i) + 4) + '" text-anchor="end">' + esc(q) + '</text>'; });
+    pts.forEach(function (p) {
+      var cx = X(p.x), cy = Y(p.i);
+      g += '<g class="mk" data-tip="' + attr(p.tip) + '"><circle class="hit" cx="' + cx + '" cy="' + cy + '" r="9"/>' +
+        (p.ok ? '<circle class="ok" cx="' + cx + '" cy="' + cy + '" r="4.5"/>' : p.ok === false ? '<path class="no" d="M' + (cx - 4) + ',' + (cy - 4) + 'L' + (cx + 4) + ',' + (cy + 4) + 'M' + (cx - 4) + ',' + (cy + 4) + 'L' + (cx + 4) + ',' + (cy - 4) + '"/>' :
+          '<circle class="na" cx="' + cx + '" cy="' + cy + '" r="3.5"/>') + '</g>';
+    });
+    return '<figure class="ch"><figcaption>' + title + '</figcaption>' + (o && o.legend || '') + '<div class="sv"><svg viewBox="0 0 ' + W + ' ' + H + '" width="' + W + '" height="' + H + '" role="img" aria-label="' + attr(title) + '">' + g + '</svg></div></figure>';
+  }
+  function tiles(list) { return '<div class="tiles">' + list.map(function (t) { return '<div class="tile"><b>' + esc(t[1]) + '</b><span>' + esc(t[0]) + '</span></div>'; }).join('') + '</div>'; }
+  function table(head, rows, cls) {
+    return '<div class="tw"><table class="an ' + (cls || '') + '"><thead><tr>' + head.map(function (h) { return '<th' + (h[1] ? ' title="' + attr(h[1]) + '"' : '') + '>' + esc(h[0]) + '</th>'; }).join('') +
+      '</tr></thead><tbody>' + rows.join('') + '</tbody></table></div>';
+  }
+  var LEG_OK = '<p class="leg"><span><svg width="12" height="12"><circle class="ok" cx="6" cy="6" r="4.5"/></svg> right</span><span><svg width="12" height="12"><path class="no" d="M2,2L10,10M2,10L10,2"/></svg> wrong</span><span><svg width="12" height="12"><circle class="na" cx="6" cy="6" r="3.5"/></svg> not marked yet</span></p>';
+  var LEG_REF = '<p class="leg"><span><i class="sw"></i> this student</span><span><b class="sw ref"></b> all students shown (mean)</span></p>';
 
-    h += '<h2>Questions</h2><table class="an"><thead><tr><th>Ver.</th><th>Q</th><th>Part</th><th title="Students who submitted">n</th>' +
-      '<th title="Difficulty: share of the marks gained (1 = everyone right). Red under 0.3 (hard), green over 0.85 (easy).">p</th>' +
-      '<th title="Discrimination: correlation of the question with the rest of the test. Under 0.2 (red): the question may not measure the same thing, or its key may be wrong.">r</th>' +
-      '<th title="Share of students who left it blank">Blank</th>' +
-      '<th title="Median seconds from the previous answer in the same part (or from the part opening) to the first answer">Time to answer</th>' +
-      '<th title="Median seconds with the question on screen, while the exam ran">On screen</th>' +
-      '<th title="Mean number of changes after the first answer">Changes</th>' +
-      '<th title="Share of students who answered this question first in its part">First in part</th>' +
-      '<th title="Share of very fast answers: under 10% of the mean time to answer, at most 10 s (possible guesses)">Rapid</th>' +
-      '<th title="Questions with a recording: median position of the recording when the question was first answered, and the share of students whose recording was playing then">Recording at answer</th>' +
-      '<th title="Answers given, most common first; the correct answer is marked">Answers</th></tr></thead><tbody>' +
-      items.map(function (it) {
-        var cls = it.p == null ? '' : it.p < 0.3 ? 'lo' : it.p > 0.85 ? 'hi' : '';
-        return '<tr><td>' + esc(it.ver) + '</td><td><b>' + esc(it.item) + '</b></td><td class="pt">' + esc(it.title || it.part) + '</td><td>' + it.n + '</td>' +
-          '<td class="' + cls + '">' + num(it.p) + '</td><td class="' + (it.r != null && it.r < 0.2 ? 'lo' : '') + '">' + num(it.r) + '</td><td>' + pct(it.blank) + '</td>' +
-          '<td>' + fmtS(it.tta) + '</td><td>' + fmtS(it.screen) + '</td><td>' + num(it.changes) + '</td><td>' + pct(it.first) + '</td><td>' + pct(it.rapid) + '</td>' +
-          '<td>' + (it.apos != null ? clock(it.apos) + ' (playing ' + pct(it.aplay) + ')' : '–') + '</td>' +
+  // ---------------------------------------------------------------- the page
+  // mount(el, review, meta): the filters (class, version, student, passage or recording, question type, question),
+  // the charts and tables for the choice, and the downloads. review: the server's "review" answer with act=1.
+  function mount(el, review, meta) {
+    var all = (review.attempts || []).map(function (a) { a.exam = review.exam; return a; });
+    var S = { cls: '', ver: '', sid: '', part: '', type: '', item: '', anon: false };
+    var uniq = function (a) { return a.filter(function (x, i) { return x && a.indexOf(x) === i; }).sort(natural); };
+    el.innerHTML = '<div class="panel row noprint afil">' +
+      '<label>Class <select data-f="cls"></select></label><label>Version <select data-f="ver"></select></label>' +
+      '<label>Student <select data-f="sid"></select></label><label>Passage or recording <select data-f="part"></select></label>' +
+      '<label>Question type <select data-f="type"></select></label><label>Question <select data-f="item"></select></label>' +
+      '<span style="flex-basis:100%"></span>' +
+      '<button type="button" data-dl="zip">Download all data (ZIP)</button>' +
+      '<button type="button" class="alt" data-dl="responses">Answers and times (CSV)</button>' +
+      '<label class="fine tick"><input type="checkbox" data-f="anon"> Downloads without names (S001, S002&hellip;)</label></div>' +
+      '<div class="aview"></div><div class="atip" hidden></div>';
+    var out = el.querySelector('.aview'), tip = el.querySelector('.atip');
+    var M = null;
+
+    function filtered() {
+      return all.filter(function (a) { return (!S.cls || a.cls === S.cls) && (!S.ver || a.ver === S.ver); });
+    }
+    function opts(f, list, first) {
+      var s = el.querySelector('[data-f="' + f + '"]'), had = S[f];
+      s.innerHTML = '<option value="">' + first + '</option>' + list.map(function (o) { return '<option value="' + attr(o[0]) + '">' + esc(o[1]) + '</option>'; }).join('');
+      S[f] = list.some(function (o) { return o[0] === had; }) ? had : '';
+      s.value = S[f];
+    }
+    function refresh() {
+      opts('cls', uniq(all.map(function (a) { return a.cls; })).map(function (c) { return [c, c]; }), 'All classes');
+      opts('ver', uniq(all.map(function (a) { return a.ver; })).map(function (v) { return [v, v]; }), 'All versions');
+      M = compute(filtered(), meta);
+      opts('sid', M.students.slice().sort(function (x, y) { return natural(x.name, y.name); })
+        .map(function (s) { return [s.id, s.name + ' (' + s.id + ')' + (S.ver ? '' : ' \u00b7 ' + s.ver) + (s.status === 'reset' ? ' \u00b7 reset' : '')]; }), 'All students');
+      var parts = {};
+      M.rows.forEach(function (r) { if (r.part && !parts[r.part]) parts[r.part] = S.ver ? r.part_title : sectionOf(r.part_title) + ' ' + ((r.part_title.match(/^\D*(\d+)/) || [])[1] || ''); });
+      opts('part', Object.keys(parts).sort(natural).map(function (u) { return [u, parts[u].trim() || u]; }), 'All passages and recordings');
+      opts('type', uniq(M.rows.map(function (r) { return r.type; })).map(function (t) { return [t, typeLabel(t)]; }), 'All question types');
+      var its = M.items.filter(function (it) { return (!S.part || it.part === S.part) && (!S.type || it.type === S.type); });
+      opts('item', its.map(function (it) { return [it.ver + '|' + it.item, (S.ver ? '' : it.ver + ' \u00b7 ') + 'Q' + it.item + (it.text ? ': ' + it.text.slice(0, 60) : '')]; }), 'All questions');
+      draw();
+    }
+    [].forEach.call(el.querySelectorAll('select[data-f]'), function (s) {
+      s.addEventListener('change', function () { S[s.dataset.f] = s.value; if (s.dataset.f === 'part' || s.dataset.f === 'type') S.item = ''; refresh(); });
+    });
+    el.querySelector('[data-f="anon"]').addEventListener('change', function (e) { S.anon = e.target.checked; });
+    el.querySelector('[data-dl="zip"]').addEventListener('click', function () { download(review.exam + '-all-data.zip', zip(files())); });
+    el.querySelector('[data-dl="responses"]').addEventListener('click', function () { download(review.exam + '-answers-and-times.csv', new Blob([csv(anonRows(compute(all, meta).rows))], { type: 'text/csv;charset=utf-8' })); });
+    // Tooltips
+    el.addEventListener('mousemove', function (e) {
+      var t = e.target.closest && e.target.closest('[data-tip]');
+      if (!t || !t.dataset.tip) { tip.hidden = true; return; }
+      tip.textContent = t.dataset.tip; tip.hidden = false;
+      var x = e.clientX + 14, y = e.clientY + 14;
+      if (x + tip.offsetWidth > innerWidth - 8) x = e.clientX - tip.offsetWidth - 14;
+      if (y + tip.offsetHeight > innerHeight - 8) y = e.clientY - tip.offsetHeight - 14;
+      tip.style.left = x + 'px'; tip.style.top = y + 'px';
+    });
+    el.addEventListener('mouseleave', function () { tip.hidden = true; });
+
+    function pickRows() {
+      var iv = S.item ? S.item.split('|') : null;
+      return M.rows.filter(function (r) {
+        return r.status === 'submitted' && (!S.part || r.part === S.part) && (!S.type || r.type === S.type) && (!iv || (r.ver === iv[0] && r.item === iv[1]));
+      });
+    }
+    function share(rs) { var m = rs.filter(function (r) { return r.marks; }); return m.length ? m.reduce(function (s, r) { return s + r.mark / r.marks; }, 0) / m.length : null; }
+    function byKey(rs, key) { var o = {}; rs.forEach(function (r) { (o[key(r)] = o[key(r)] || []).push(r); }); return o; }
+    function partName(u) { var r = M.rows.filter(function (x) { return x.part === u; })[0]; return r ? r.part_title : u; }
+
+    function draw() {
+      var R = pickRows(), h = '';
+      tip.hidden = true;
+      if (!M.rows.length) { out.innerHTML = '<p class="pempty">No answers yet for this choice.</p>'; return; }
+      h += S.sid ? student(R) : group(R);
+      out.innerHTML = h;
+    }
+
+    // ---------- all the students shown
+    function group(R) {
+      var studs = M.students.filter(function (s) { return s.status === 'submitted'; }), h = '';
+      var withAct = M.students.filter(function (s) { return s.ev && s.ev.length; }).length;
+      h += tiles([['students who submitted', studs.length], ['with an activity record', withAct],
+        ['mean score', pct(mean(studs.map(function (s) { return s.pct; })))], ['median time used', studs.length ? round(median(studs.map(function (s) { return s.used; })), 1) + ' min' : '–'],
+        ['questions shown', uniq(R.map(function (r) { return r.ver + '|' + r.item; })).length], ['share right (questions shown)', pct(share(R))]]);
+      h += '<div class="grid2">';
+      // Score distribution, 10% bins
+      var bins = []; for (var i = 0; i < 10; i++) bins.push({ label: (i * 10) + '', value: 0 });
+      studs.forEach(function (s) { if (s.pct != null) bins[Math.min(9, Math.floor(s.pct * 10))].value++; });
+      bins.forEach(function (b, i) { b.tip = 'Score ' + (i * 10) + '\u2013' + (i === 9 ? 100 : i * 10 + 9) + '%: ' + b.value + ' students'; });
+      h += cols('How many students got each score (%)', bins, { int: 1, fmt: function (v) { return Math.round(v); } });
+      // Share right by question type
+      var bt = byKey(R.filter(function (r) { return r.type; }), function (r) { return r.type; });
+      h += hbars('Share right, by question type', Object.keys(bt).sort().map(function (t) {
+        var v = share(bt[t]); return { label: typeLabel(t), value: v, text: pct(v), tip: typeLabel(t) + ': ' + pct(v) + ' right, ' + uniq(bt[t].map(function (r) { return r.ver + '|' + r.item; })).length + ' questions' };
+      }), { max: 1 });
+      h += '</div><div class="grid2">';
+      // Parts: share right and time
+      var bp = byKey(R.filter(function (r) { return r.part; }), function (r) { return r.part; }), pk = Object.keys(bp).sort(natural);
+      h += hbars('Share right, by passage and recording', pk.map(function (u) { var v = share(bp[u]); return { label: partName(u), value: v, text: pct(v) }; }), { max: 1 });
+      h += hbars('Median time on each passage and recording (exam running)', pk.map(function (u) {
+        var t = median(studs.map(function (s) { return s.sec ? s.sec[tabOf(u)] : null; }));
+        return { label: partName(u), value: t, text: fmtS(t) };
+      }));
+      h += '</div>';
+      // Questions
+      var its = M.items.filter(function (it) {
+        var iv = S.item ? S.item.split('|') : null;
+        return (!S.part || it.part === S.part) && (!S.type || it.type === S.type) && (!iv || (it.ver === iv[0] && it.item === iv[1]));
+      });
+      if (S.item && its.length === 1) h += oneQuestion(its[0], R);
+      else if (its.length) {
+        var lab = function (it) { return (S.ver || !its.some(function (x) { return x.ver !== it.ver; }) ? '' : it.ver) + it.item; };
+        var qtip = function (it) { return (it.ver ? 'Version ' + it.ver + ', ' : '') + 'question ' + it.item + (it.text ? ': ' + it.text : '') + '\n' + typeLabel(it.type) + ' \u00b7 ' + (it.title || '') +
+          '\nRight: ' + pct(it.p) + ' \u00b7 discrimination r: ' + num(it.r) + ' \u00b7 blank: ' + pct(it.blank) + '\nTime to answer (median): ' + fmtS(it.tta) + ' \u00b7 changes (mean): ' + num(it.changes); };
+        h += cols('Share right, each question (low = hard)', its.map(function (it) { return { label: lab(it), value: it.p, tip: qtip(it) }; }), { max: 1, fmt: function (v) { return Math.round(v * 100) + '%'; } });
+        h += cols('Median time to answer, each question (seconds)', its.map(function (it) { return { label: lab(it), value: it.tta, tip: qtip(it) }; }), { fmt: function (v) { return Math.round(v); } });
+        h += questionsTable(its);
+      }
+      if (S.part) h += onePart(S.part, studs);
+      h += reliability();
+      h += studentsTable();
+      return h;
+    }
+    function questionsTable(its) {
+      return '<h2>Questions</h2>' + table([['Ver.'], ['Q'], ['Type'], ['Question'], ['Part'], ['n', 'Students who submitted'], ['Right', 'Difficulty p: share of the marks (red under 30%: hard; green over 85%: easy)'],
+        ['r', 'Discrimination: correlation with the rest of the test (red under 0.2). Needs 5 or more students.'], ['Blank'], ['Time to answer', 'Median seconds from the previous answer in the same part (or the part opening) to the first answer'],
+        ['On screen', 'Median seconds with the question on screen'], ['Changes', 'Mean changes after the first answer'], ['First in part', 'Share who answered it first in its part'],
+        ['Rapid', 'Share of very fast answers: under 10% of the mean time to answer, at most 10 s'], ['Recording at answer', 'Median position of the recording at the first answer (share playing)'],
+        ['Answers', 'Answers given, most common first; the correct one marked \u2713']], its.map(function (it) {
+        var c = it.p == null ? '' : it.p < 0.3 ? 'lo' : it.p > 0.85 ? 'hi' : '';
+        return '<tr><td>' + esc(it.ver) + '</td><td><b>' + esc(it.item) + '</b></td><td>' + esc(typeLabel(it.type)) + '</td><td class="pt">' + esc(it.text) + '</td><td class="pt">' + esc(it.title || it.part) + '</td><td>' + it.n + '</td>' +
+          '<td class="' + c + '">' + pct(it.p) + '</td><td class="' + (it.r != null && it.r < 0.2 ? 'lo' : '') + '">' + num(it.r) + '</td><td>' + pct(it.blank) + '</td><td>' + fmtS(it.tta) + '</td><td>' + fmtS(it.screen) + '</td>' +
+          '<td>' + num(it.changes) + '</td><td>' + pct(it.first) + '</td><td>' + pct(it.rapid) + '</td><td>' + (it.apos != null ? clock(it.apos) + ' (' + pct(it.aplay) + ')' : '–') + '</td>' +
           '<td class="dist">' + it.dist.slice(0, 6).map(function (d) { return '<span class="' + (d.ok ? 'ok' : '') + '">' + esc(d.v) + (d.ok ? ' \u2713' : '') + ' <b>' + d.n + '</b></span>'; }).join(' ') + '</td></tr>';
-      }).join('') + '</tbody></table>';
-
-    h += '<h2>Passages and recordings</h2><table class="an"><thead><tr><th>Ver.</th><th>Part</th><th title="Students who submitted, with an activity record">n</th>' +
-      '<th title="Mean share of the marks in this part">Score</th><th title="Median time on this part while the exam ran">Time</th>' +
-      '<th title="Share of students who highlighted in this part">Highlighters</th><th title="Mean highlights per student (removed or cleared in brackets)">Highlights</th>' +
-      '<th title="Median times a student scrolled back up to an earlier paragraph">Scrolled back</th><th title="Mean share of the paragraphs on screen for 3 s or more">Read</th>' +
-      '<th title="Recordings: median plays, mean uses of Back 5 seconds and of the slider, median seconds heard, share who heard it to the end">Recording</th></tr></thead><tbody>' +
-      parts.map(function (p) {
-        var rec = p.kind === 'listening' ? 'plays ' + num(p.plays) + ', back ' + num(p.backs) + ', slider ' + num(p.seeks) + ', heard ' + fmtS(p.heard) + ', to the end ' + pct(p.ended) : '–';
-        var detail = p.para.length ? '<details><summary>Paragraphs and highlighted words</summary><div class="paras">' +
-          p.para.map(function (x) { var w = Math.min(100, x.s / Math.max.apply(null, p.para.map(function (y) { return y.s || 1; })) * 100); return '<div><span>\u00b6' + x.i + '</span><i style="width:' + w + '%"></i><span>' + fmtS(x.s) + (x.hl ? ' \u00b7 ' + x.hl + ' highlights' : '') + '</span></div>'; }).join('') +
-          '</div>' + (p.words.length ? '<p class="fine">Most highlighted: ' + p.words.map(function (w) { return '\u201c' + esc(w.w) + '\u201d (' + w.n + ')'; }).join(', ') + '</p>' : '') + '</details>' : '';
-        if (p.segs.length) {
-          var top = Math.max.apply(null, p.segs.map(function (x) { return x.times || 0; }).concat([1]));
-          var most = p.segs.slice().sort(function (x, y) { return (y.again || 0) - (x.again || 0); }).filter(function (x) { return x.again > 0; }).slice(0, 3);
-          detail = '<details><summary>The recording, 5 seconds at a time: times heard, replays, and where questions were answered</summary>' +
-            (most.length ? '<p class="fine">Most replayed: ' + most.map(function (x) { return clock(x.from) + '\u2013' + clock(x.from + SEG_S) + ' (' + pct(x.again) + ' of students)'; }).join(', ') + '</p>' : '') +
-            '<div class="paras segs">' + p.segs.map(function (x) {
-              return '<div><span>' + clock(x.from) + '</span><i style="width:' + Math.min(100, (x.times || 0) / top * 100) + '%"></i><span>\u00d7' + num(x.times) +
-                (x.again ? ' \u00b7 again ' + pct(x.again) : '') + (x.qs.length ? ' \u00b7 <b>Q' + x.qs.map(esc).join(', Q') + '</b>' : '') + '</span></div>';
-            }).join('') + '</div></details>';
+      }));
+    }
+    function oneQuestion(it, R) {
+      var h = '<h2>Question ' + esc(it.item) + (S.ver || !it.ver ? '' : ' (version ' + esc(it.ver) + ')') + '</h2>' +
+        '<p class="qtext">' + esc(it.text || '') + '</p><p class="fine">' + esc(typeLabel(it.type)) + ' \u00b7 ' + esc(it.title || '') + (it.ans ? ' \u00b7 correct answer: <b>' + esc(it.ans) + '</b>' : '') + '</p>';
+      h += tiles([['right', pct(it.p)], ['discrimination r', num(it.r)], ['blank', pct(it.blank)], ['median time to answer', fmtS(it.tta)], ['mean changes', num(it.changes)], ['rapid answers', pct(it.rapid)]]);
+      h += '<div class="grid2">' + hbars('Answers given', it.dist.map(function (d) { return { label: d.v + (d.ok ? ' \u2713' : ''), value: d.n, text: d.n + ' (' + pct(d.n / it.n) + ')', cls: d.ok ? 'good' : '' }; }));
+      var t = R.map(function (r) { return r.time_to_answer_s; }).filter(function (x) { return x != null; }), b = [];
+      var top = Math.max.apply(null, t.concat([10])), w = Math.max(5, Math.ceil(top / 10 / 5) * 5);
+      for (var x = 0; x <= top; x += w) b.push({ label: x + '', value: t.filter(function (v) { return v >= x && v < x + w; }).length, tip: x + '\u2013' + (x + w) + ' s: ' + t.filter(function (v) { return v >= x && v < x + w; }).length + ' students' });
+      h += cols('Time to answer (seconds): how many students', b, { int: 1, fmt: function (v) { return Math.round(v); } }) + '</div>';
+      h += questionsTable([it]);
+      return h;
+    }
+    function onePart(u, studs) {
+      var p = M.parts.filter(function (x) { return x.part === u && (!S.ver || x.ver === S.ver); }), h = '';
+      p.forEach(function (x) {
+        h += '<h2>' + esc(x.title) + (S.ver ? '' : ' (version ' + esc(x.ver) + ')') + '</h2>';
+        if (x.kind === 'reading') {
+          h += tiles([['students', x.n], ['share right', pct(x.score)], ['median time', fmtS(x.secs)], ['highlighted', pct(x.users)], ['highlights each (mean)', num(x.hl)], ['scrolled back up (median)', num(x.back)], ['paragraphs read (mean)', pct(x.cover)]]);
+          h += '<div class="grid2">' + hbars('Mean seconds on each paragraph', x.para.map(function (q) { return { label: '\u00b6 ' + q.i, value: q.s, text: fmtS(q.s) }; })) +
+            hbars('Highlights in each paragraph (all students)', x.para.map(function (q) { return { label: '\u00b6 ' + q.i, value: q.hl, text: String(q.hl) }; })) + '</div>';
+          if (x.words.length) h += hbars('Words highlighted most', x.words.map(function (w) { return { label: '\u201c' + w.w + '\u201d', value: w.n, text: String(w.n) }; }));
+        } else {
+          h += tiles([['students', x.n], ['share right', pct(x.score)], ['median time', fmtS(x.secs)], ['plays (median)', num(x.plays)], ['Back 5 seconds (mean)', num(x.backs)], ['slider moves (mean)', num(x.seeks)], ['seconds heard (median)', fmtS(x.heard)], ['heard to the end', pct(x.ended)]]);
+          if (x.segs.length) h += cols('Times each 5 seconds of the recording was heard (mean; over 1 = heard again). Q = questions answered there (median).',
+            x.segs.map(function (g) { return { label: clock(g.from), value: g.times, tip: clock(g.from) + '\u2013' + clock(g.from + SEG_S) + ': heard ' + num(g.times) + ' times on average; heard again by ' + pct(g.again) + (g.qs.length ? '\nQuestions answered here: ' + g.qs.join(', ') : '') }; }),
+            { fmt: function (v) { return '\u00d7' + round(v, 1); } }) +
+            '<p class="fine">Questions by where they were answered: ' + (x.segs.filter(function (g) { return g.qs.length; }).map(function (g) { return clock(g.from) + ' Q' + g.qs.join(', Q'); }).join(' \u00b7 ') || '–') + '</p>';
         }
-        return '<tr><td>' + esc(p.ver) + '</td><td class="pt">' + esc(p.title) + detail + '</td><td>' + p.n + '</td><td>' + pct(p.score) + '</td><td>' + fmtS(p.secs) + '</td>' +
-          '<td>' + (p.kind === 'reading' ? pct(p.users) : '–') + '</td><td>' + (p.kind === 'reading' ? num(p.hl) + ' (' + num(p.removed) + ')' : '–') + '</td>' +
-          '<td>' + (p.kind === 'reading' ? num(p.back) : '–') + '</td><td>' + (p.kind === 'reading' ? pct(p.cover) : '–') + '</td><td class="pt">' + rec + '</td></tr>';
-      }).join('') + '</tbody></table>';
+      });
+      return h;
+    }
+    function reliability() {
+      var sec = M.sections.filter(function (s) { return !S.ver || s.ver === S.ver; });
+      return '<h2>Reliability</h2>' + table([['Version'], ['Section'], ['Questions'], ['Students'], ['Alpha', "Cronbach's alpha (KR-20 when each question has one mark); 0.7 or more is usually wanted. Needs 5 or more students."], ['Mean score']],
+        sec.map(function (s) { return '<tr><td>' + esc(s.ver) + '</td><td>' + esc(s.section) + '</td><td>' + s.items + '</td><td>' + s.n + '</td><td class="' + (s.alpha != null && s.alpha < 0.6 ? 'lo' : '') + '">' + num(s.alpha) + '</td><td>' + num(s.mean) + '</td></tr>'; }));
+    }
+    function studentsTable() {
+      return '<h2>Students</h2><p class="fine">Choose a student above for their own charts.</p>' + table([['Student'], ['Class'], ['Ver.'], ['Status'], ['Score'], ['Used', 'Minutes used'], ['Active', 'Exam page in front while the exam ran'], ['Idle', 'Periods of 60 s or more without input'], ['Highlights'], ['Computers'], ['Window'], ['Agreed']],
+        M.students.map(function (s) {
+          return '<tr><td><b>' + esc(s.name) + '</b> ' + esc(s.id) + '</td><td>' + esc(s.cls) + '</td><td>' + esc(s.ver) + '</td><td>' + esc(s.status) + '</td><td>' + (s.outOf ? num(s.score) + ' / ' + s.outOf : '–') + '</td>' +
+            '<td>' + (s.used != null ? s.used + ' min' : '–') + '</td><td>' + (s.devices ? fmtS(s.run) : '–') + '</td><td>' + (s.devices ? fmtS(s.idle) : '–') + '</td><td>' + (s.devices ? s.hl : '–') + '</td>' +
+            '<td>' + (s.devices || 'no record') + (s.cut ? ' (shortened)' : '') + '</td><td>' + esc(s.screen) + (s.touch ? ' touch' : '') + '</td>' +
+            '<td>' + (s.agreed ? new Date(s.agreed).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Taipei' }) : '–') + '</td></tr>';
+        }));
+    }
 
-    h += '<h2>Students</h2><table class="an"><thead><tr><th>Student</th><th>Ver.</th><th>Status</th><th>Score</th><th title="Minutes used, as the server counts">Used</th>' +
-      '<th title="Time the exam page was in front while the exam ran">Active</th><th title="Periods of 60 s or more without any input">Idle</th>' +
-      '<th>Highlights</th><th title="Computers with an activity record">Computers</th><th title="Window size of the first computer">Window</th><th title="When the student ticked the box about the data">Agreed</th></tr></thead><tbody>' +
-      studs.map(function (s) {
-        return '<tr><td><b>' + esc(s.name) + '</b> ' + esc(s.id) + '</td><td>' + esc(s.ver) + '</td><td>' + esc(s.status) + '</td><td>' + (s.outOf ? num(s.score) + ' / ' + s.outOf : '–') + '</td>' +
-          '<td>' + (s.used != null ? s.used + ' min' : '–') + '</td><td>' + (s.devices ? fmtS(s.run) : '–') + '</td><td>' + (s.devices ? fmtS(s.idle) : '–') + '</td>' +
-          '<td>' + (s.devices ? s.hl : '–') + '</td><td>' + (s.devices || 'no record') + (s.cut ? ' (shortened)' : '') + '</td><td>' + esc(s.screen) + (s.touch ? ' touch' : '') + '</td>' +
-          '<td>' + (s.agreed ? new Date(s.agreed).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', timeZone: 'Asia/Taipei' }) : '–') + '</td></tr>';
-      }).join('') + '</tbody></table>';
-    return h;
+    // ---------- one student
+    function student(R) {
+      var s = M.students.filter(function (x) { return x.id === S.sid; })[0];
+      if (!s) return '<p class="pempty">Choose a student.</p>';
+      var mine = R.filter(function (r) { return r.id === s.id; }), others = R.filter(function (r) { return r.ver === s.ver; });
+      var mineAll = M.rows.filter(function (r) { return r.id === s.id && (!S.part || r.part === S.part) && (!S.type || r.type === S.type); });
+      var h = '<h2>' + esc(s.name) + ' (' + esc(s.id) + ')</h2><p class="fine">Class ' + esc(s.cls) + ' \u00b7 version ' + esc(s.ver) + ' \u00b7 ' + esc(s.status) + '. The comparison is with all students shown who had the same version and submitted.</p>';
+      h += tiles([['score', s.outOf ? s.score + ' / ' + s.outOf + ' (' + pct(s.pct) + ')' : '–'], ['time used', s.used != null ? s.used + ' min' : '–'], ['active', s.devices ? fmtS(s.run) : '–'],
+        ['idle', s.devices ? fmtS(s.idle) : '–'], ['highlights', s.devices ? s.hl : '–'], ['computers', s.devices || 'no record'], ['agreed to the data notice', s.agreed ? 'yes' : '–']]);
+      var bp = byKey(mineAll.filter(function (r) { return r.part; }), function (r) { return r.part; }), op = byKey(others.filter(function (r) { return r.part; }), function (r) { return r.part; });
+      var pk = Object.keys(bp).sort(natural);
+      var peers = M.students.filter(function (x) { return x.ver === s.ver && x.status === 'submitted'; });
+      h += '<div class="grid2">' + hbars('Share right, by passage and recording', pk.map(function (u) { var v = share(bp[u]), g = share(op[u] || []); return { label: partName(u), value: v, ref: g, text: pct(v), tip: partName(u) + ': ' + pct(v) + ' (all shown: ' + pct(g) + ')' }; }), { max: 1, legend: LEG_REF }) +
+        hbars('Time on each passage and recording', pk.map(function (u) { var v = s.sec ? s.sec[tabOf(u)] || 0 : null, g = median(peers.map(function (x) { return x.sec ? x.sec[tabOf(u)] : null; })); return { label: partName(u), value: v, ref: g, text: fmtS(v), tip: partName(u) + ': ' + fmtS(v) + ' (median of all shown: ' + fmtS(g) + ')' }; }), { legend: LEG_REF.replace('(mean)', '(median)') }) + '</div>';
+      // Timeline of first answers
+      var qs = mineAll.map(function (r) { return r.item; }).sort(natural);
+      var pts = mineAll.filter(function (r) { return r.first_s != null; }).map(function (r) {
+        return { x: r.first_s / 60, i: qs.indexOf(r.item), ok: r.marks ? r.mark >= r.marks : null, tip: 'Question ' + r.item + (r.question ? ': ' + r.question : '') + '\nFirst answered at ' + clock(r.first_s) + ' \u00b7 answer: ' + r.answer + (r.marks ? (r.mark >= r.marks ? ' \u2713' : ' \u2717') : '') + (r.changes ? ' \u00b7 changed ' + r.changes + ' times' : '') + (r.time_to_answer_s != null ? '\nTime to answer: ' + fmtS(r.time_to_answer_s) : '') };
+      });
+      if (pts.length) h += timeline('When each question was first answered (minutes after the start)', pts, qs, { legend: LEG_OK });
+      // Recording of the chosen part, or highlights
+      if (S.part && s.seg && s.seg[S.part]) {
+        var len = (s.alen || {})[S.part] || 0, sg = s.seg[S.part].slice();
+        while (sg.length < Math.ceil(len / SEG_S)) sg.push(0);              // the whole recording, heard or not
+        h += cols('Seconds heard of each 5 seconds of ' + esc(partName(S.part)) + ' (over 5 = heard again)', sg.map(function (v, j) { return { label: clock(j * SEG_S), value: v, tip: clock(j * SEG_S) + ': heard ' + round(v, 1) + ' s' }; }), { fmt: function (v) { return Math.round(v) + ' s'; } });
+      }
+      if (S.part && s.para && s.para[S.part]) h += hbars('Seconds on each paragraph of ' + esc(partName(S.part)), s.para[S.part].map(function (v, j) { return { label: '\u00b6 ' + (j + 1), value: v, text: fmtS(v) }; }));
+      var hl = (s.ev || []).filter(function (e) { return (e.kind === 'h' || e.kind === 'u') && (!S.part || e.e[2] === S.part); });
+      if (hl.length) h += '<h2>Highlights</h2>' + table([['Time'], ['Passage'], ['Paragraph'], ['Words'], ['Last question answered']], hl.map(function (e) {
+        return '<tr><td>' + clock((e.at - s.start) / 1000) + '</td><td>' + esc(partName(e.e[2])) + '</td><td>' + (e.e[3] + 1) + '</td><td>' + (e.kind === 'u' ? '<s>' + esc(e.e[4]) + '</s> (removed)' : '\u201c' + esc(e.e[4]) + '\u201d') + '</td><td>' + esc(e.e[5] || '') + '</td></tr>';
+      }));
+      h += '<h2>Answers</h2>' + table([['Q'], ['Type'], ['Answer'], ['Correct'], ['Mark'], ['First answered'], ['Time to answer'], ['On screen'], ['Changes'], ['Order']], mineAll.map(function (r) {
+        return '<tr><td><b>' + esc(r.item) + '</b></td><td>' + esc(typeLabel(r.type)) + '</td><td>' + esc(r.answer) + '</td><td>' + esc(r.correct_answer) + '</td><td class="' + (r.marks ? (r.mark >= r.marks ? 'hi' : 'lo') : '') + '">' + (r.marks ? r.mark + ' / ' + r.marks : '–') + '</td>' +
+          '<td>' + (r.first_s != null ? clock(r.first_s) : '–') + '</td><td>' + fmtS(r.time_to_answer_s) + '</td><td>' + fmtS(r.on_screen_s) + '</td><td>' + num(r.changes) + '</td><td>' + num(r.order) + '</td></tr>';
+      }));
+      return h;
+    }
+
+    // ---------- downloads: everything collected, for the whole exam (not only what is shown)
+    function anonMap() {
+      var codes = {}, n = 0;
+      all.slice().sort(function (x, y) { return natural(x.id, y.id); }).forEach(function (a) { if (!codes[a.id]) codes[a.id] = 'S' + ('00' + (++n)).slice(-3); });
+      return codes;
+    }
+    function anonRows(rows) {
+      if (!S.anon) return rows;
+      var c = anonMap();
+      return rows.map(function (r) { var o = {}; Object.keys(r).forEach(function (k) { o[k] = k === 'name' ? '' : k === 'id' ? c[r.id] || '' : r[k]; }); return o; });
+    }
+    function files() {
+      var F = compute(all, meta), c = S.anon ? anonMap() : null;
+      var stud = F.students.map(function (s) {
+        return { exam: review.exam, id: s.id, name: s.name, cls: s.cls, ver: s.ver, status: s.status, score: s.score, outOf: s.outOf, pct: s.pct, used_min: s.used,
+                 active_s: s.run, idle_s: s.idle, highlights: s.hl, computers: s.devices, window: s.screen, touch: s.touch ? 1 : 0,
+                 agreed: s.agreed ? new Date(s.agreed).toISOString() : '', record_shortened: s.cut ? 1 : 0 };
+      });
+      var items = F.items.map(function (it) {
+        return { exam: review.exam, ver: it.ver, item: it.item, type: it.type, type_label: typeLabel(it.type), question: it.text, correct_answer: it.ans, part: it.part, part_title: it.title,
+                 section: it.section, n: it.n, marks: it.marks, p: it.p, r: it.r, blank: it.blank, time_to_answer_median_s: it.tta, on_screen_median_s: it.screen, changes_mean: it.changes,
+                 answered_first_in_part: it.first, rapid: it.rapid, recording_at_answer_median_s: it.apos, answered_while_playing: it.aplay,
+                 answers: it.dist.map(function (d) { return d.v + (d.ok ? ' (correct)' : '') + ': ' + d.n; }).join('; ') };
+      });
+      var parts = F.parts.map(function (p) {
+        return { exam: review.exam, ver: p.ver, part: p.part, part_title: p.title, kind: p.kind, n: p.n, score: p.score, time_median_s: p.secs, highlighters: p.users, highlights_mean: p.hl,
+                 removed_mean: p.removed, scrolled_back_median: p.back, paragraphs_read: p.cover, plays_median: p.plays, back5_mean: p.backs, slider_mean: p.seeks, heard_median_s: p.heard,
+                 heard_to_end: p.ended, recording_s: p.alen || '', most_highlighted: p.words.map(function (w) { return w.w + ': ' + w.n; }).join('; ') };
+      });
+      var rel = F.sections.map(function (s) { return { exam: review.exam, ver: s.ver, section: s.section, questions: s.items, students: s.n, alpha: s.alpha, mean_score: s.mean }; });
+      var raw = JSON.parse(JSON.stringify(review));
+      if (c) (raw.attempts || []).forEach(function (a) { a.id = c[a.id] || ''; a.name = ''; });
+      delete raw.key;                                             // the Exam key is never put in a download
+      var A = function (rows) { if (!c) return rows; return rows.map(function (r) { var o = {}; Object.keys(r).forEach(function (k) { o[k] = k === 'name' ? '' : k === 'id' ? c[r.id] || '' : r[k]; }); return o; }); };
+      return [
+        { name: 'README.txt', text: CODEBOOK.replace('{exam}', review.exam).replace('{when}', new Date().toISOString()) },
+        { name: 'students.csv', text: csv(A(stud)) },
+        { name: 'answers-and-times.csv', text: csv(A(F.rows)) },
+        { name: 'questions.csv', text: csv(items) },
+        { name: 'passages-and-recordings.csv', text: csv(parts) },
+        { name: 'reliability.csv', text: csv(rel) },
+        { name: 'events.csv', text: csv(A(F.events)) },
+        { name: 'paragraphs.csv', text: csv(A(F.paras)) },
+        { name: 'recordings.csv', text: csv(A(F.segs)) },
+        { name: 'raw-data.json', text: JSON.stringify(raw, null, 1) }
+      ];
+    }
+    refresh();
+  }
+  function download(name, blob) {
+    var u = URL.createObjectURL(blob), a = document.createElement('a');
+    a.href = u; a.download = name; document.body.appendChild(a); a.click();
+    setTimeout(function () { URL.revokeObjectURL(u); a.remove(); }, 1500);
+  }
+  var CODEBOOK = [
+    'Exam {exam}: all the data collected, downloaded {when} from the teacher page (Exam analysis).',
+    '',
+    'students.csv                one row per student: class, version, score, time used, active and idle seconds, highlights, computers, window size, when they agreed to the data notice.',
+    'answers-and-times.csv       one row per student and question: type, question, correct answer, the answer, the mark; first_s and last_s (seconds after the start),',
+    '                            changes, order (of first answers; order_in_part), on_screen_s, time_to_answer_s (from the previous answer in the part, or the part opening),',
+    '                            from_part_open_s, part_s (time on the part), part_highlights, recording_at_answer_s and answered_while_playing (listening), rapid (1 = under the NT10 threshold).',
+    'questions.csv               one row per question and version: difficulty p, discrimination r (corrected item-total), blanks, medians of the times, answers given.',
+    'passages-and-recordings.csv one row per passage or recording and version: score, time, highlights, scrolling back, paragraphs read, plays, Back 5 seconds, slider, seconds heard.',
+    "reliability.csv             Cronbach's alpha (KR-20) of each section and version.",
+    'events.csv                  every recorded event with its time: answers, highlights (words, paragraph), tabs, plays, pauses, seeks, volume, idle periods, page opened.',
+    'paragraphs.csv              seconds on screen of each paragraph, for each student.',
+    'recordings.csv              seconds heard of each 5 seconds of each recording, for each student (times_heard over 1 = heard again).',
+    'raw-data.json               everything the exam server keeps for this exam: answers, marks, events, departures, and the activity records of each computer',
+    '                            (the record is described at the top of final/activity.js on the website).',
+    '',
+    'Times count only while the exam ran and the exam page was in front. Statistics use submitted exams only (not reset ones).',
+    'Versions can have different passages: questions are counted by version and number.',
+    ''].join('\r\n');
+
+  // ---------------------------------------------------------------- ZIP (stored, no compression), for "Download all data"
+  var CRC = null;
+  function crc32(b) {
+    if (!CRC) { CRC = []; for (var n = 0; n < 256; n++) { var c = n; for (var k = 0; k < 8; k++) c = c & 1 ? 0xEDB88320 ^ (c >>> 1) : c >>> 1; CRC[n] = c >>> 0; } }
+    var x = 0xFFFFFFFF;
+    for (var i = 0; i < b.length; i++) x = CRC[(x ^ b[i]) & 0xFF] ^ (x >>> 8);
+    return (x ^ 0xFFFFFFFF) >>> 0;
+  }
+  function zip(files) {
+    var enc = new TextEncoder(), parts = [], central = [], off = 0, d = new Date();
+    var time = (d.getHours() << 11) | (d.getMinutes() << 5) | (d.getSeconds() >> 1), date = ((d.getFullYear() - 1980) << 9) | ((d.getMonth() + 1) << 5) | d.getDate();
+    files.forEach(function (f) {
+      var data = enc.encode(f.text), name = enc.encode(f.name), crc = crc32(data);
+      var h = new DataView(new ArrayBuffer(30));
+      h.setUint32(0, 0x04034b50, true); h.setUint16(4, 20, true); h.setUint16(6, 0x0800, true); h.setUint16(8, 0, true);
+      h.setUint16(10, time, true); h.setUint16(12, date, true); h.setUint32(14, crc, true); h.setUint32(18, data.length, true); h.setUint32(22, data.length, true);
+      h.setUint16(26, name.length, true); h.setUint16(28, 0, true);
+      parts.push(h, name, data);
+      var c = new DataView(new ArrayBuffer(46));
+      c.setUint32(0, 0x02014b50, true); c.setUint16(4, 20, true); c.setUint16(6, 20, true); c.setUint16(8, 0x0800, true); c.setUint16(10, 0, true);
+      c.setUint16(12, time, true); c.setUint16(14, date, true); c.setUint32(16, crc, true); c.setUint32(20, data.length, true); c.setUint32(24, data.length, true);
+      c.setUint16(28, name.length, true); c.setUint32(42, off, true);
+      central.push(c, name);
+      off += 30 + name.length + data.length;
+    });
+    var size = central.reduce(function (s, x) { return s + (x.byteLength || x.length); }, 0), e = new DataView(new ArrayBuffer(22));
+    e.setUint32(0, 0x06054b50, true); e.setUint16(8, files.length, true); e.setUint16(10, files.length, true); e.setUint32(12, size, true); e.setUint32(16, off, true);
+    return new Blob(parts.concat(central, [e]), { type: 'application/zip' });
   }
 
   // ---------------------------------------------------------------- CSV
@@ -383,5 +738,5 @@
     return '\ufeff' + [cols.join(',')].concat(rows.map(function (r) { return cols.map(function (c) { return q(r[c]); }).join(','); })).join('\r\n') + '\r\n';
   }
 
-  window.ExamAnalysis = { compute: compute, render: render, csv: csv, merge: merge, marks: marks };
+  window.ExamAnalysis = { compute: compute, mount: mount, paperMeta: paperMeta, csv: csv, zip: zip, merge: merge, marks: marks };
 })();
