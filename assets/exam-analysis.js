@@ -26,6 +26,13 @@
  *     (question preview: Sherman, 1997);
  *   reading: the paragraph at the top of the screen when a question was first answered (from the scroll path).
  * These come from the record as it is: they need no change to the exam page, and apply to exams already taken.
+ * From 18 December 2026 the record also has (blank for records made before):
+ *   typing in the gap questions: keys and deletions, the seconds from the first key to the last, and the spellings
+ *     tried (the box's text at each pause of 2 s or more) (keystroke logging: Leijten & Van Waes, 2013; Révész,
+ *     Michel & Lee, 2019);
+ *   the pointer over the options of the choice questions (mouse or pen): stays of 0.2 s or more on an option, the
+ *     options so visited, and the seconds on the option chosen and on the correct one (hesitation between options:
+ *     Freeman & Ambady, 2010). Blank when the record has no pointer data at all (a touch screen, for example).
  */
 (function () {
   'use strict';
@@ -66,6 +73,11 @@
   function sectionOf(title) { return String(title || '').split(':')[0].replace(/\s*\d+$/, '').trim(); }
   function tabOf(uid) { return String(uid || '').split('-')[0]; }
   function valText(v) { return v == null ? '' : [].concat(v).join(','); }
+  function vals(v) {
+    return [].concat(v == null ? [] : v).reduce(function (a, x) { return a.concat(String(x).split(',')); }, [])
+      .map(function (x) { return x.trim(); }).filter(String);
+  }
+  var NO_OPTS = { gap: 1, box: 1, sel: 1 };       // the question types without option buttons (final/exam.js, buildQ)
   // Is an answer right, as the exam server marks it (final-exam.gs, grade)? For choice questions only: a typed answer is
   // recorded a word at a time (activity.js), so its earlier states are not whole answers. null when the paper is not open.
   function setOf(v) { return [].concat(v).map(function (x) { return String(x).trim(); }).filter(String).sort().join(','); }
@@ -77,7 +89,8 @@
 
   // The records of the student's computers as one: times become epoch ms.
   function merge(act) {
-    var M = { devs: [], env: [], q: {}, parts: {}, pf: {}, sec: {}, para: {}, path: {}, aud: {}, seg: {}, alen: {}, ev: [], run: 0, idle: 0, agreed: 0, cut: 0 };
+    var M = { devs: [], env: [], q: {}, parts: {}, pf: {}, sec: {}, para: {}, path: {}, aud: {}, seg: {}, alen: {}, ev: [], run: 0, idle: 0, agreed: 0, cut: 0,
+              ty: {}, mo: {}, hasTy: false, hasMo: false, cutmo: 0 };
     Object.keys(act || {}).forEach(function (dev) {
       var D = act[dev];
       if (!D || typeof D !== 'object' || !D.t0) return;
@@ -107,6 +120,30 @@
         (D.seg[u] || []).forEach(function (s, i) { a[i] = round((a[i] || 0) + (+s || 0), 2); });
       });
       Object.keys(D.alen || {}).forEach(function (u) { M.alen[u] = Math.max(M.alen[u] || 0, +D.alen[u] || 0); });
+      // Typing (ty) and the pointer over the options (mo): only in records made from 18 December 2026.
+      if (D.ty && typeof D.ty === 'object') {
+        M.hasTy = true;
+        Object.keys(D.ty).forEach(function (k) {
+          var x = D.ty[k];
+          if (!Array.isArray(x)) return;
+          var o = M.ty[nk(k)] || (M.ty[nk(k)] = { first: null, last: null, keys: 0, dels: 0, sp: [] });
+          if (x[0] != null && (o.first == null || abs(x[0]) < o.first)) o.first = abs(x[0]);
+          if (x[1] != null && (o.last == null || abs(x[1]) > o.last)) o.last = abs(x[1]);
+          o.keys += +x[2] || 0; o.dels += +x[3] || 0;
+          (Array.isArray(x[4]) ? x[4] : []).forEach(function (w) { w = String(w); if (o.sp[o.sp.length - 1] !== w) o.sp.push(w); });
+        });
+      }
+      if (D.cutmo) M.cutmo = 1;
+      if (D.mo && typeof D.mo === 'object') {
+        M.hasMo = true;
+        Object.keys(D.mo).forEach(function (k) {
+          var x = D.mo[k];
+          if (!Array.isArray(x)) return;
+          var o = M.mo[nk(k)] || (M.mo[nk(k)] = { visits: 0, ds: {} });
+          o.visits += +x[0] || 0;
+          Object.keys(x[1] || {}).forEach(function (op) { o.ds[op] = (o.ds[op] || 0) + (+x[1][op] || 0); });
+        });
+      }
       Object.keys(D.aud || {}).forEach(function (u) {
         var a = M.aud[u] || (M.aud[u] = [0, 0, 0, 0, 0, 0]);
         (D.aud[u] || []).forEach(function (s, i) { a[i] = round(a[i] + (+s || 0), 1); });
@@ -175,6 +212,10 @@
       };
       // A record shortened on the computer lost its oldest events (and the scroll paths): no first answers then.
       var whole = M.devs.length > 0 && !M.cut, dirs = [0, 0, 0], anyDir = false;
+      // Pointer data: none at all (a touch screen, or a record from before 18 December 2026) or left out of a long record:
+      // not known, rather than zero.
+      var moOk = M.hasMo && !M.cutmo && Object.keys(M.mo).length > 0, tyN = null, moN = null;
+      var hoverOn = function (o, v) { return round(vals(v).reduce(function (s2, x) { return s2 + (o.ds[x] || 0); }, 0) / 10, 1); };
 
       var keys = Object.keys(res).length ? Object.keys(res) : Object.keys(M.q).concat(Object.keys(ans)).filter(function (k, i, all) { return all.indexOf(k) === i; });
       keys.sort(natural);
@@ -214,6 +255,24 @@
         row.answered_before_first_play = listen && whole && q.first != null ? (fp == null || q.first < fp ? 1 : 0) : null;
         // Reading: the paragraph at the top of the screen when the question was first answered.
         row.paragraph_in_view_at_answer = !listen && whole ? inView(u, q.first) : null;
+        // Typing in a gap question, and the pointer over the options of a choice question (records from 18 December 2026).
+        var isGap = mq.t ? mq.t === 'gap' : !!M.ty[k], hasOpts = mq.t ? !NO_OPTS[mq.t] : !!M.mo[k];
+        var ty = isGap && M.hasTy ? M.ty[k] || { first: null, last: null, keys: 0, dels: 0, sp: [] } : null;
+        row.keys = ty ? ty.keys : null;
+        row.deletions = ty ? ty.dels : null;
+        row.typing_s = ty && ty.first != null && ty.last != null ? round((ty.last - ty.first) / 1000, 0) : null;
+        row.spellings_n = ty ? ty.sp.length : null;
+        row.spellings_tried = ty ? ty.sp.join(' > ') : '';
+        var mo = hasOpts && moOk ? M.mo[k] || { visits: 0, ds: {} } : null, mtot = 0;
+        if (mo) Object.keys(mo.ds).forEach(function (op) { mtot += mo.ds[op]; });
+        row.hover_visits = mo ? mo.visits : null;
+        row.options_hovered = mo ? Object.keys(mo.ds).filter(function (op) { return mo.ds[op] > 0; }).length : null;
+        row.hover_s = mo ? round(mtot / 10, 1) : null;
+        row.hover_on_answer_s = mo ? hoverOn(mo, ans[k]) : null;
+        row.hover_on_correct_s = mo && mq.ans != null ? hoverOn(mo, mq.ans) : null;
+        row.hover_by_option = mo ? Object.keys(mo.ds).sort(natural).map(function (op) { return op + ' ' + round(mo.ds[op] / 10, 1); }).join('; ') : '';
+        if (ty) { tyN = tyN || [0, 0]; tyN[0] += ty.keys; tyN[1] += ty.dels; }
+        if (mo) moN = (moN || 0) + mo.visits;
         rows.push(row);
         if (!done || a.reset) return;
         var key = a.ver + '|' + k, it = byItem[key] || (byItem[key] = { ver: a.ver, item: k, part: u, rows: [], totals: [] });
@@ -284,7 +343,7 @@
         pct: a.outOf ? round(a.score / a.outOf, 3) : null, start: start, ev: M.ev, seg: M.seg, alen: M.alen, para: M.para, sec: M.sec, parts: M.parts,
         devices: M.devs.length, run: M.run, idle: M.idle, agreed: M.agreed, cut: M.cut,
         hl: M.ev.filter(function (e) { return e.kind === 'h'; }).length, screen: M.env.length ? M.env[0].vp || '' : '', touch: M.env.some(function (e) { return e.touch > 0; }),
-        dirs: anyDir ? dirs : null
+        dirs: anyDir ? dirs : null, typing: tyN, hovers: moN
       });
     });
 
@@ -322,7 +381,11 @@
         first: withAct.length ? round(withAct.filter(function (r) { return r.order_in_part === 1; }).length / withAct.length, 2) : null,
         rapid: round(mean(R.map(function (r) { return r.rapid; })), 2),
         firstRight: round(mean(R.map(function (r) { return r.first_answer_right; })), 2),
-        w2r: dirN(R, 0), r2w: dirN(R, 1)
+        w2r: dirN(R, 0), r2w: dirN(R, 1),
+        keys: round(mean(R.map(function (r) { return r.keys; })), 1), dels: round(mean(R.map(function (r) { return r.deletions; })), 1),
+        spells: round(mean(R.map(function (r) { return r.spellings_n; })), 1),
+        hovers: round(mean(R.map(function (r) { return r.hover_visits; })), 1), hovered: round(mean(R.map(function (r) { return r.options_hovered; })), 1),
+        hoverRight: round(mean(R.map(function (r) { return r.hover_s && r.hover_on_correct_s != null ? r.hover_on_correct_s / r.hover_s : null; })), 2)
       };
     }).sort(function (x, y) { return natural(x.ver, y.ver) || natural(x.item, y.item); });
 
@@ -605,7 +668,9 @@
       var h = '<h2>Question ' + esc(it.item) + (S.ver || !it.ver ? '' : ' (version ' + esc(it.ver) + ')') + '</h2>' +
         '<p class="qtext">' + esc(it.text || '') + '</p><p class="fine">' + esc(typeLabel(it.type)) + ' \u00b7 ' + esc(it.title || '') + (it.ans ? ' \u00b7 correct answer: <b>' + esc(it.ans) + '</b>' : '') + '</p>';
       h += tiles([['right', pct(it.p)], ['discrimination r', num(it.r)], ['blank', pct(it.blank)], ['median time to answer', fmtS(it.tta)], ['mean changes', num(it.changes)], ['rapid answers', pct(it.rapid)]].concat(it.firstRight != null ?
-        [['first answer right', pct(it.firstRight)], ['wrong \u2192 right (first to final)', num(it.w2r)], ['right \u2192 wrong (first to final)', num(it.r2w)]] : []));
+        [['first answer right', pct(it.firstRight)], ['wrong \u2192 right (first to final)', num(it.w2r)], ['right \u2192 wrong (first to final)', num(it.r2w)]] : [])
+        .concat(it.keys != null ? [['mean keys', num(it.keys)], ['mean deletions', num(it.dels)], ['mean spellings tried', num(it.spells)]] : [])
+        .concat(it.hovers != null ? [['mean pointer stays', num(it.hovers)], ['mean options visited', num(it.hovered)], ['pointer time on the correct option', pct(it.hoverRight)]] : []));
       h += '<div class="grid2">' + hbars('Answers given', it.dist.map(function (d) { return { label: d.v + (d.ok ? ' \u2713' : ''), value: d.n, text: d.n + ' (' + pct(d.n / it.n) + ')', cls: d.ok ? 'good' : '' }; }));
       var t = R.map(function (r) { return r.time_to_answer_s; }).filter(function (x) { return x != null; }), b = [];
       var top = Math.max.apply(null, t.concat([10])), w = Math.max(5, Math.ceil(top / 10 / 5) * 5);
@@ -703,14 +768,17 @@
         return { exam: review.exam, id: s.id, name: s.name, cls: s.cls, ver: s.ver, status: s.status, score: s.score, outOf: s.outOf, pct: s.pct, used_min: s.used,
                  active_s: s.run, idle_s: s.idle, highlights: s.hl, computers: s.devices, window: s.screen, touch: s.touch ? 1 : 0,
                  agreed: s.agreed ? new Date(s.agreed).toISOString() : '', record_shortened: s.cut ? 1 : 0,
-                 wrong_to_right: s.dirs ? s.dirs[0] : null, right_to_wrong: s.dirs ? s.dirs[1] : null, wrong_to_wrong: s.dirs ? s.dirs[2] : null };
+                 wrong_to_right: s.dirs ? s.dirs[0] : null, right_to_wrong: s.dirs ? s.dirs[1] : null, wrong_to_wrong: s.dirs ? s.dirs[2] : null,
+                 keys: s.typing ? s.typing[0] : null, deletions: s.typing ? s.typing[1] : null, hover_visits: s.hovers };
       });
       var items = F.items.map(function (it) {
         return { exam: review.exam, ver: it.ver, item: it.item, type: it.type, type_label: typeLabel(it.type), question: it.text, correct_answer: it.ans, part: it.part, part_title: it.title,
                  section: it.section, n: it.n, marks: it.marks, p: it.p, r: it.r, blank: it.blank, time_to_answer_median_s: it.tta, on_screen_median_s: it.screen, changes_mean: it.changes,
                  answered_first_in_part: it.first, rapid: it.rapid, recording_at_answer_median_s: it.apos, answered_while_playing: it.aplay,
                  answers: it.dist.map(function (d) { return d.v + (d.ok ? ' (correct)' : '') + ': ' + d.n; }).join('; '),
-                 first_answer_right: it.firstRight, first_wrong_final_right: it.w2r, first_right_final_wrong: it.r2w };
+                 first_answer_right: it.firstRight, first_wrong_final_right: it.w2r, first_right_final_wrong: it.r2w,
+                 keys_mean: it.keys, deletions_mean: it.dels, spellings_mean: it.spells,
+                 hover_visits_mean: it.hovers, options_hovered_mean: it.hovered, hover_on_correct_share: it.hoverRight };
       });
       var parts = F.parts.map(function (p) {
         return { exam: review.exam, ver: p.ver, part: p.part, part_title: p.title, kind: p.kind, n: p.n, score: p.score, time_median_s: p.secs, highlighters: p.users, highlights_mean: p.hl,
@@ -746,7 +814,8 @@
     'Exam {exam}: all the data collected, downloaded {when} from the teacher page (Exam analysis).',
     '',
     'students.csv                one row per student: class, version, score, time used, active and idle seconds, highlights, computers, window size, when they agreed to the data notice;',
-    '                            wrong_to_right, right_to_wrong, wrong_to_wrong: answer changes by direction, over the choice questions (see below).',
+    '                            wrong_to_right, right_to_wrong, wrong_to_wrong: answer changes by direction, over the choice questions (see below);',
+    '                            keys, deletions (typing in the gap questions) and hover_visits (the pointer over the options), totals (see below).',
     'answers-and-times.csv       one row per student and question: type, question, correct answer, the answer, the mark; first_s and last_s (seconds after the start),',
     '                            changes, order (of first answers; order_in_part), on_screen_s, time_to_answer_s (from the previous answer in the part, or the part opening),',
     '                            from_part_open_s, part_s (time on the part), part_highlights, recording_at_answer_s and answered_while_playing (listening), rapid (1 = under the NT10 threshold);',
@@ -756,9 +825,18 @@
     '                            listening: recording_preview_s (seconds from the part opening to the first play) and answered_before_first_play (1 = yes),',
     '                            also blank for a shortened record;',
     '                            reading: paragraph_in_view_at_answer (the paragraph at the top of the screen at the first answer, from the scroll path;',
-    '                            blank for an answer in the first second of the passage, or after the path was full at 150 rows).',
+    '                            blank for an answer in the first second of the passage, or after the path was full at 150 rows);',
+    '                            gap questions: keys (letters, spaces and deletions), deletions (Backspace, Delete), typing_s (first key to last key),',
+    '                            spellings_n and spellings_tried (the text in the box at each pause of 2 s or more, and on leaving the box: at most 6,',
+    '                            the first 5 and the last);',
+    '                            choice questions with option buttons: hover_visits (stays of the mouse or pen pointer of 0.2 s or more on an option,',
+    '                            each counted at most 10 s), options_hovered, hover_s, hover_on_answer_s (on the option or options chosen),',
+    '                            hover_on_correct_s, hover_by_option ("A 1.2; B 4.0", seconds); blank when the record has no pointer data at all',
+    '                            (a touch screen) or it was left out of a long record. These are blank for records made before 18 December 2026.',
     'questions.csv               one row per question and version: difficulty p, discrimination r (corrected item-total), blanks, medians of the times, answers given;',
-    '                            first_answer_right (share), first_wrong_final_right and first_right_final_wrong (students; choice questions).',
+    '                            first_answer_right (share), first_wrong_final_right and first_right_final_wrong (students; choice questions);',
+    '                            keys_mean, deletions_mean, spellings_mean (gap questions); hover_visits_mean, options_hovered_mean, and',
+    '                            hover_on_correct_share (mean share of the pointer time that was on the correct option; choice questions).',
     'passages-and-recordings.csv one row per passage or recording and version: score, time, highlights, scrolling back, paragraphs read, plays, Back 5 seconds, slider, seconds heard,',
     '                            preview_median_s (recordings: seconds from the part opening to the first play).',
     "reliability.csv             Cronbach's alpha (KR-20) of each section and version.",

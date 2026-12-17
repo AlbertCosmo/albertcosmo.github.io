@@ -31,11 +31,20 @@
  *     p play / x pause / e ended [t,kind,uid,position]  b back 5 s [t,'b',uid,position]
  *     k seek [t,'k',uid,from,to]                       v volume [t,'v',uid,volume]
  *     i idle [t,'i',seconds] (t: when it began)
- *   cut: 1 if the record grew too long and the scroll paths (then the oldest events) were left out.
+ *   ty: { gap question: [first key t, last key t, keys, deletions, [spellings tried]] }: typing in an answer box;
+ *     keys counts letters, spaces and deletions (Backspace, Delete; a word from an input method counts its letters);
+ *     a spelling is the box's text at each pause of 2 s or more and when the student leaves the box (at most 6:
+ *     the first 5 and the last),
+ *   mo: { choice question: [visits, { option: tenths of a second }] }: the pointer (a mouse or pen, never a finger)
+ *     over the options; a visit is one stay on an option of 0.2 s or more, counted at most 10 s (a pointer left
+ *     resting on an option is not reading it),
+ *   cut: 1 if the record grew too long and the scroll paths (then the oldest events) were left out;
+ *   cutmo: 1 if, before that, the pointer data (mo) were left out (and no more were recorded).
  */
 (function () {
   'use strict';
   var LIMIT = 24000, IDLE_S = 60, PATH_MAX = 150, EV_MAX = 2000, SEG_S = 5;
+  var TYPE_PAUSE = 2000, SPELL_MAX = 6, SPELL_LEN = 30, HOVER_MIN = 200, HOVER_MAX = 10000;
   var BLOCKS = 'p,li,h1,h2,h3,h4,h5,h6,blockquote,dd,dt,tr,figcaption,pre';
 
   function load(key) { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; } }
@@ -62,6 +71,8 @@
     }
     if (!D.seg) D.seg = {};
     if (!D.alen) D.alen = {};
+    if (!D.ty) D.ty = {};
+    if (!D.mo) D.mo = {};
     if (o.agreed && !D.agreed) D.agreed = o.agreed;
     var root = o.root, alive = true, cur = -1, lastQ = '', lastInput = Date.now(), idleFrom = null, ticks = 0, volAt = 0;
     var VIS = {}, nextId = 1, io = null;
@@ -70,6 +81,8 @@
     function size() { return JSON.stringify(D).length; }
     function shrink() {
       if (size() <= LIMIT) return;
+      // Too long: first the pointer data, then the scroll paths, then the oldest events are left out.
+      if (!D.cutmo) { D.mo = {}; D.cutmo = 1; hov = null; if (size() <= LIMIT) return; }
       D.path = {}; D.cut = 1;
       for (var g = 0; g < 60 && D.ev.length > 20 && size() > LIMIT; g++) D.ev.splice(0, Math.ceil(D.ev.length / 10));
     }
@@ -116,7 +129,7 @@
     function tick() {
       try {
         var now = Date.now();
-        if (!running()) { closeIdle(now); lastInput = now; return; }
+        if (!running()) { closeIdle(now); hoverEnd(now); lastInput = now; return; }
         D.run++;
         if (cur >= 0) D.sec[cur] = (D.sec[cur] || 0) + 1;
         var top = {};
@@ -197,6 +210,84 @@
     var AUD_EV = ['play', 'pause', 'ended', 'seeking', 'seeked', 'timeupdate', 'volumechange', 'durationchange', 'loadedmetadata'];
     AUD_EV.forEach(function (t) { root.addEventListener(t, aud, true); });
 
+    // Typing in the answer box of a gap question: the keys, the deletions, and the spellings tried.
+    function gapOf(e) {
+      var t = e && e.target;
+      if (!t || t.tagName !== 'INPUT' || !t.closest) return null;
+      var q = t.closest('.q');
+      return q && q.qd && q.qd.t === 'gap' ? q : null;
+    }
+    function tyOf(k) { return D.ty[k] || (D.ty[k] = [null, null, 0, 0, []]); }
+    function spell(q) {
+      try {
+        clearTimeout(q.__st); q.__st = null;
+        var inp = q.querySelector('input');
+        if (!inp) return;
+        var v = clip(inp.value, SPELL_LEN), y = v ? tyOf(q.qd.k) : null, s = y ? y[4] : null;
+        if (!v || s[s.length - 1] === v) return;
+        if (s.length < SPELL_MAX) s.push(v); else s[SPELL_MAX - 1] = v;
+      } catch (err) {}
+    }
+    function keyed(q, n, del) {
+      var y = tyOf(q.qd.k), t = T();
+      if (y[0] == null) y[0] = t;
+      y[1] = t; y[2] += n; if (del) y[3] += n;
+    }
+    function typing(e) {
+      try {
+        var q = gapOf(e);
+        if (!q || !running()) return;
+        if (e.type === 'keydown') {
+          // While an input method is composing a word, its keys are not the letters: the word counts when it ends.
+          if (e.isComposing || e.keyCode === 229) return;
+          var k = e.key || '', del = k === 'Backspace' || k === 'Delete';
+          if (!del && (k.length !== 1 || e.ctrlKey || e.metaKey || e.altKey)) return;
+          keyed(q, 1, del);
+        } else if (e.type === 'compositionend') {
+          if (e.data) keyed(q, String(e.data).length, false);
+        } else if (e.type === 'input') {
+          clearTimeout(q.__st);
+          q.__st = setTimeout(function () { spell(q); }, TYPE_PAUSE);
+        } else if (e.type === 'focusout') {
+          if (q.__st) spell(q);
+        }
+      } catch (err) {}
+    }
+    var TYPE_EV = ['keydown', 'compositionend', 'input', 'focusout'];
+    TYPE_EV.forEach(function (t) { root.addEventListener(t, typing, true); });
+
+    // The pointer over the options of a choice question (a mouse or a pen: a finger only taps).
+    var hov = null;
+    function optOf(n) {
+      n = elOf(n);
+      var b = n && n.closest ? n.closest('.opt') : null, q = b && b.closest('.q');
+      return b && q && q.qd && b.dataset.k ? { b: b, k: q.qd.k, o: b.dataset.k } : null;
+    }
+    function hoverEnd(now) {
+      try {
+        var h = hov, ms = h ? now - h.at : 0;
+        hov = null;
+        if (!h || D.cutmo || ms < HOVER_MIN) return;
+        var m = D.mo[h.k] || (D.mo[h.k] = [0, {}]);
+        m[0]++;
+        m[1][h.o] = (m[1][h.o] || 0) + Math.round(Math.min(ms, HOVER_MAX) / 100);
+      } catch (err) {}
+    }
+    function pointer(e) {
+      try {
+        var now = Date.now();
+        if (e.type === 'pointerover') {
+          if (e.pointerType === 'touch' || D.cutmo || !running()) return;
+          var x = optOf(e.target);
+          if (!x || (hov && hov.b === x.b)) return;
+          hoverEnd(now);
+          hov = { b: x.b, k: x.k, o: x.o, at: now };
+        } else if (hov && !(e.relatedTarget && hov.b.contains(e.relatedTarget))) hoverEnd(now);
+      } catch (err) {}
+    }
+    root.addEventListener('pointerover', pointer, true);
+    root.addEventListener('pointerout', pointer, true);
+
     var timer = setInterval(tick, 1000);
     push([T(), 'r', (function () { try { return innerWidth + 'x' + innerHeight; } catch (e) { return ''; } })()]);
     save();
@@ -246,7 +337,7 @@
       },
       section: function (i) {
         if (!alive || i === cur) return;
-        cur = i;
+        cur = i; hoverEnd(Date.now());
         var t = T(), sec = root.querySelectorAll('.xsec')[i];
         push([t, 'n', i]);
         if (sec) [].forEach.call(sec.querySelectorAll('.part'), function (p) { var u = p.dataset.uid; if (u && D.pf[u] == null) D.pf[u] = t; });
@@ -256,6 +347,7 @@
       done: function () { if (!alive) return; this.stop(); drop(o.key); },   // sent with the submission: not kept here
       stop: function () {
         if (!alive) return;
+        hoverEnd(Date.now());
         save();
         alive = false;
         clearInterval(timer);
@@ -263,6 +355,9 @@
         VIS = {};
         ['pointerdown', 'keydown', 'wheel', 'touchstart', 'pointermove', 'scroll'].forEach(function (t) { document.removeEventListener(t, input, { capture: true }); });
         AUD_EV.forEach(function (t) { root.removeEventListener(t, aud, true); });
+        TYPE_EV.forEach(function (t) { root.removeEventListener(t, typing, true); });
+        root.removeEventListener('pointerover', pointer, true);
+        root.removeEventListener('pointerout', pointer, true);
       }
     };
   }

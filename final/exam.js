@@ -87,7 +87,10 @@
 
   // ---------------------------------------------------------------- talking to the server
   // POST, as text so no pre-flight is needed; if the browser cannot read the answer, the same request goes as GET.
-  var useGet = false, queue = Promise.resolve();
+  // GET is then used for 2 minutes, and POST tried again after that. A request with the activity record always tries
+  // POST first (it never goes in a web address), with a shorter wait once POST has failed: the server keeps what a
+  // POST brings even when the browser cannot read its answer, and the GET that follows is a harmless repeat.
+  var GET_MS = 120000, POST_MS = 10000, getUntil = 0, postFailed = false, queue = Promise.resolve();
   function fetchT(url, opts, ms) {
     var ctl = window.AbortController ? new AbortController() : null, t;
     if (ctl) { opts.signal = ctl.signal; t = setTimeout(function () { ctl.abort(); }, ms); }
@@ -95,11 +98,15 @@
   }
   function raw(body, ms) {
     var text = JSON.stringify(body);
-    var post = function () { return fetchT(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: text }, ms); };
+    var post = function (wait) { return fetchT(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: text }, wait); };
     // The activity record (act) can be long: it goes only by POST, never in a web address.
     var short = body.act ? JSON.stringify(body, function (k, v) { return k === 'act' && this === body ? undefined : v; }) : text;
     var get = function () { return fetchT(API + (API.indexOf('?') < 0 ? '?' : '&') + 'p=' + encodeURIComponent(short) + '&t=' + Date.now(), { method: 'GET', cache: 'no-store' }, ms); };
-    var p = useGet ? get() : post().catch(function () { return get().then(function (r) { useGet = true; return r; }); });
+    var p = Date.now() < getUntil && !body.act ? get()
+      : post(postFailed ? Math.min(ms, POST_MS) : ms).then(function (r) { getUntil = 0; postFailed = false; return r; }, function () {
+          postFailed = true;
+          return get().then(function (r) { getUntil = Date.now() + GET_MS; return r; });
+        });
     return p.then(function (r) { return r.text(); }).then(function (t) {
       try { return JSON.parse(t); } catch (e) { throw new Error('bad answer'); }
     });
@@ -304,7 +311,7 @@
       '<li>The clock starts when you press Start. When the time is up, your answers are submitted automatically.</li>' +
       '<li>Your answers are saved as you go. If there is a problem with your computer, raise your hand: your teacher can move you to another computer with your answers and your time.</li>' +
       '<li>Copying, pasting and printing are turned off.</li>' +
-      '<li><b>Your activity in the exam is recorded</b>: your answers and when you give or change them, the time you spend on each part, passage and question, how you scroll through the passages, what you highlight, and how you use the recordings. Your teacher may study this data later, for example to find which questions are hard or easy.</li></ul>';
+      '<li><b>Your activity in the exam is recorded</b>: your answers and when you give or change them, the time you spend on each part, passage and question, how you scroll through the passages, what you highlight, how you use the recordings, how you type your answers in the boxes (the keys, the deletions and the spellings you try), and where the mouse pointer rests on the answer choices. Your teacher may study this data later, for example to find which questions are hard or easy.</li></ul>';
   }
   function ordinal(n) { return n === 1 ? 'first' : n === 2 ? 'second' : n === 3 ? 'third' : n + 'th'; }
 

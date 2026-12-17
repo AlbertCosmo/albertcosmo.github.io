@@ -380,6 +380,23 @@ try {
     assert.deepEqual(await tabCounts(tess), ['2/10', '0/3'], 'questions 6-7 count as two');
     await tess.click('.q[data-k="6-7"] .opt[data-k="A"]');
     await tess.click('.q[data-k="6-7"] .opt[data-k="C"]');
+    // Typing in a gap question: a misspelling, a pause, three deletions, the word again, a pause (two spellings kept).
+    const gapK = Object.keys(TSHEET[v]).find((k) => TSHEET[v][k].t === 'gap' && TSHEET[v][k].s === 0);
+    const gin = tess.locator(`.q[data-k="${gapK}"] input`);
+    await gin.click();
+    await gin.pressSequentially('wrod', { delay: 40 });
+    await tess.waitForTimeout(2300);
+    for (let i = 0; i < 3; i++) await gin.press('Backspace');
+    await gin.pressSequentially('ord', { delay: 40 });
+    await tess.waitForTimeout(2300);
+    // The pointer over the options of a choice question: a stay on one option, then on another, then away.
+    const optK = Object.keys(TSHEET[v]).find((k) => ['mcq', 'tf', 'tfng', 'yng'].includes(TSHEET[v][k].t) && TSHEET[v][k].s === 0);
+    const optKeys = await tess.locator(`.q[data-k="${optK}"] .opt`).evaluateAll((b) => b.map((x) => x.dataset.k));
+    await tess.locator(`.q[data-k="${optK}"] .opt[data-k="${optKeys[0]}"]`).hover();
+    await tess.waitForTimeout(700);
+    await tess.locator(`.q[data-k="${optK}"] .opt[data-k="${optKeys[1]}"]`).hover();
+    await tess.waitForTimeout(500);
+    await tess.mouse.move(2, 2);
     await shot(tess, '10-types-reading');
     const which = Object.fromEntries(Object.keys(TSHEET[v]).map((k) => [k, 'right']));
     const r1 = {}, r2 = {};
@@ -408,6 +425,21 @@ try {
     assert.match(await tess.textContent('#card .score'), /15 \/ 15/);
     const used = srv.opts.log.slice(gets);
     assert.ok(used.some((x) => x.m === 'GET' && x.a === 'submit'), 'the answers went by GET');
+    // The activity record still goes by POST (the server keeps it although the browser cannot read the answer),
+    // with the submission too, so that it has every answer.
+    assert.ok(used.some((x) => x.m === 'POST' && x.a === 'submit'), 'the submission with the record was tried by POST first');
+    const tact = Object.values(JSON.parse(row('T100').Activity || '{}'));
+    assert.equal(tact.length, 1, 'the activity record reached the server');
+    assert.ok(tact[0].n >= 12, 'with every answer: ' + tact[0].n);
+    // Typing: 4 letters, 3 deletions, 3 letters (the right answer was then filled in without keys), and the spellings.
+    const ty = tact[0].ty[gapK];
+    assert.ok(ty && ty[2] === 10 && ty[3] === 3 && ty[0] != null && ty[1] >= ty[0], 'keys and deletions: ' + JSON.stringify(ty));
+    assert.deepEqual(ty[4].slice(0, 2), ['wrod', 'word'], 'the spellings tried: ' + JSON.stringify(ty[4]));
+    assert.equal(ty[4][ty[4].length - 1], TSHEET[v][gapK].right, 'the last spelling is the answer');
+    // The pointer: at least the two stays, about 0.7 s and 0.5 s.
+    const mo = tact[0].mo[optK];
+    assert.ok(mo && mo[0] >= 2 && mo[1][optKeys[0]] >= 5 && mo[1][optKeys[1]] >= 3, 'the pointer over the options: ' + JSON.stringify(mo));
+    assert.ok(!tact[0].cutmo, 'nothing left out');
     srv.opts.postBroken = false;
   });
 
@@ -571,16 +603,21 @@ try {
     assert.match(z.files['recordings.csv'], /\r\ndemo,410000001,Amy Chen,[A-D],1-0,Listening[^,]*,1,0,5,\d/);
     // The measures derived from the record (answer changes by direction, listening preview, paragraph in view).
     const head = (f) => z.files[f].replace(/^\ufeff/, '').split('\r\n')[0];
-    assert.match(head('answers-and-times.csv'), /,rapid,first_answer,first_answer_right,answer_path,wrong_to_right,right_to_wrong,wrong_to_wrong,recording_preview_s,answered_before_first_play,paragraph_in_view_at_answer$/);
-    assert.match(head('questions.csv'), /,first_answer_right,first_wrong_final_right,first_right_final_wrong$/);
-    assert.match(head('students.csv'), /,record_shortened,wrong_to_right,right_to_wrong,wrong_to_wrong$/);
+    assert.match(head('answers-and-times.csv'), /,rapid,first_answer,first_answer_right,answer_path,wrong_to_right,right_to_wrong,wrong_to_wrong,recording_preview_s,answered_before_first_play,paragraph_in_view_at_answer,keys,deletions,typing_s,spellings_n,spellings_tried,hover_visits,options_hovered,hover_s,hover_on_answer_s,hover_on_correct_s,hover_by_option$/);
+    assert.match(head('questions.csv'), /,first_answer_right,first_wrong_final_right,first_right_final_wrong,keys_mean,deletions_mean,spellings_mean,hover_visits_mean,options_hovered_mean,hover_on_correct_share$/);
+    assert.match(head('students.csv'), /,record_shortened,wrong_to_right,right_to_wrong,wrong_to_wrong,keys,deletions,hover_visits$/);
     assert.match(head('passages-and-recordings.csv'), /,recording_s,preview_median_s,most_highlighted$/);
     assert.match(z.files['README.txt'], /wrong_to_right, right_to_wrong, wrong_to_wrong/);
+    assert.match(z.files['README.txt'], /keys \(letters, spaces and deletions\)/);
+    assert.match(z.files['README.txt'], /hover_visits \(stays of the mouse or pen pointer/);
     const amyRows = z.files['answers-and-times.csv'].split('\r\n').filter((l) => l.startsWith('demo,410000001,'));
     // A choice question in the passage: a direction, no listening measures; the paragraph is blank or a number (the test
     // answers within the first second of the passage, before the scroll path has a row).
-    assert.ok(amyRows.some((l) => /,(0|1),[^,]*,\d+,\d+,\d+,,,\d*$/.test(l)), 'a reading question with a direction');
-    assert.ok(amyRows.some((l) => /,\d+,[01],$/.test(l)), 'a listening question with its preview');
+    // Then the typing columns (blank for a choice question) and the pointer columns (blank when no pointer data at all).
+    const HOVER = ',\\d*,\\d*,[\\d.]*,[\\d.]*,[\\d.]*,[^,]*', TYPING = ',\\d+,\\d+,\\d*,\\d+,[^,]*';
+    assert.ok(amyRows.some((l) => new RegExp(',(0|1),[^,]*,\\d+,\\d+,\\d+,,,\\d*,,,,,' + HOVER + '$').test(l)), 'a reading question with a direction');
+    assert.ok(amyRows.some((l) => new RegExp(',\\d+,[01],(,,,,,' + HOVER + '|' + TYPING + ',,,,,,)$').test(l)), 'a listening question with its preview');
+    assert.ok(amyRows.some((l) => new RegExp(',gap,Gap fill \\(typed\\),.*' + TYPING + ',,,,,,$').test(l)), 'a typed question with its typing columns');
     const raw = JSON.parse(z.files['raw-data.json']);
     assert.ok(raw.attempts.find((x) => x.id === '410000001').act, 'the activity records are in the raw data');
     assert.ok(!JSON.stringify(z.files).includes(KEY_DEMO), 'no Exam key in the download');
