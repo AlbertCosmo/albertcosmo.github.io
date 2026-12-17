@@ -22,6 +22,13 @@
  * Started and Submitted are stamped with Google's clock when those reports arrive, so a wrong
  * clock on the student's device does not matter. (If the "started" report is lost, the device's
  * start time is used instead.)
+ *
+ * One attempt a day: once a student number has a submitted row for a quiz (same Test and Passage),
+ * any other attempt at that quiz by the same number on the same Taipei calendar day is refused.
+ * Its row is kept with Status "retake refused" (so the teacher can see it) and the quiz page is told
+ * to stop. A refused row never counts as submitted, here or on the review page. Student numbers are
+ * compared after removing spaces, turning full-width characters into normal ones, ignoring letter
+ * case and leading zeros.
  */
 
 var HEADERS = ['Last update', 'Status', 'Class', 'Test', 'Passage', 'Student name', 'Student no.', 'Score', 'Out of',
@@ -31,6 +38,7 @@ var STARTED_COL = 13, SUBMITTED_COL = 14, SESSION_COL = 18, SEQ_COL = 19, ANSWER
 // Columns read by review lookups (1-based).
 var STATUS_COL = 2, CLASS_COL = 3, TEST_COL = 4, PASSAGE_COL = 5, ID_COL = 7, SCORE_COL = 8, OUTOF_COL = 9,
     AUTO_COL = 12, RESULTS_COL = 16;
+var TZ = 'Asia/Taipei', REFUSED = 'retake refused';
 
 function doPost(e) {
   var lock = LockService.getScriptLock();
@@ -54,15 +62,31 @@ function doPost(e) {
       d.log, d.results, d.device, d.session, num(d.seq), answers(d.answers)
     ].map(clean);
 
-    var n = sheet.getLastRow() - 1, at = -1;
+    var n = sheet.getLastRow() - 1, at = -1, rows = [];
     if (n > 0) {
-      var ids = sheet.getRange(2, SESSION_COL, n, 1).getValues();
-      for (var i = ids.length - 1; i >= 0; i--) if (ids[i][0] === d.session) { at = i + 2; break; }
+      rows = sheet.getRange(2, 1, n, SESSION_COL).getValues();
+      for (var i = rows.length - 1; i >= 0; i--) if (rows[i][SESSION_COL - 1] === d.session) { at = i + 2; break; }
+    }
+    // One attempt a day: another attempt by this number already submitted today refuses this one,
+    // unless this attempt was itself submitted first.
+    var mine = at > 0 ? rows[at - 2] : null;
+    if (!(mine && mine[STATUS_COL - 1] === 'submitted') && submittedToday(rows, d, now)) {
+      row[STATUS_COL - 1] = REFUSED;
+      if (at > 0) {
+        if (typeof mine[SEQ_COL - 1] === 'number' && typeof d.seq === 'number' && mine[SEQ_COL - 1] >= d.seq) return out('ok: retake blocked');
+        if (mine[STARTED_COL - 1] instanceof Date) row[STARTED_COL - 1] = mine[STARTED_COL - 1];
+        if (mine[SUBMITTED_COL - 1] instanceof Date) row[SUBMITTED_COL - 1] = mine[SUBMITTED_COL - 1];
+        sheet.getRange(at, 1, 1, row.length).setValues([row]);
+      } else {
+        sheet.appendRow(row);
+      }
+      return out('ok: retake blocked');   // starts with "ok", so older quiz pages do not keep resending it
     }
     if (at > 0) {
       // updates can arrive out of order: keep the newest, and never undo a submission
       var cur = sheet.getRange(at, 1, 1, SEQ_COL).getValues()[0];
       if (cur[1] === 'submitted' && d.status !== 'submitted') return out('ok');
+      if (cur[1] === REFUSED) return out('ok: retake blocked');
       if (typeof cur[SEQ_COL - 1] === 'number' && typeof d.seq === 'number' && cur[SEQ_COL - 1] >= d.seq) return out('ok');
       // keep the first recorded start and submit times
       if (cur[STARTED_COL - 1] instanceof Date) row[STARTED_COL - 1] = cur[STARTED_COL - 1];
@@ -118,11 +142,39 @@ function lookup(id, tests) {
   return { ok: true, attempts: found };
 }
 
-// Student numbers as typed may differ in spaces, letter case or (when the Sheet stored a number) leading zeros.
+// Student numbers as typed may differ in spaces, full-width characters (from a Chinese keyboard),
+// letter case or (when the Sheet stored a number) leading zeros.
 function normId(v) {
-  var s = String(v === null || v === undefined ? '' : v).replace(/\s+/g, '').toUpperCase();
+  var s = String(v === null || v === undefined ? '' : v)
+    .replace(/[\uFF01-\uFF5E]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); })
+    .replace(/\s+/g, '').toUpperCase();
   return /^\d+$/.test(s) ? (s.replace(/^0+/, '') || '0') : s;
 }
+
+// Has this student number already submitted this quiz (same Test and Passage) on this Taipei calendar day,
+// in another attempt? `rows` are the Sheet's data rows (columns 1 to SESSION_COL).
+function submittedToday(rows, d, now) {
+  var id = normId(d.id);
+  if (!id) return false;
+  var test = String(d.test || '').trim(), passage = String(d.passage || '').trim(), today = day(now);
+  for (var i = rows.length - 1; i >= 0; i--) {
+    var r = rows[i], sub = r[SUBMITTED_COL - 1];
+    if (r[STATUS_COL - 1] !== 'submitted' || r[SESSION_COL - 1] === d.session) continue;
+    if (day(sub) !== today || normId(r[ID_COL - 1]) !== id) continue;
+    if (String(r[TEST_COL - 1]).trim() === test && String(r[PASSAGE_COL - 1]).trim() === passage) return true;
+  }
+  return false;
+}
+// The Taipei calendar day of a time from the Sheet: a date, or (if the cell holds text) "2026-12-15 15:34:16"
+// or "12/15/2026 15:34:16", read as Taipei time. Anything else gives '' (never matches).
+function day(t) {
+  if (t instanceof Date) return Utilities.formatDate(t, TZ, 'yyyy-MM-dd');
+  var s = String(t || '').trim(), m;
+  if ((m = s.match(/^(\d{4})-(\d{1,2})-(\d{1,2})/))) return m[1] + '-' + pad(m[2]) + '-' + pad(m[3]);
+  if ((m = s.match(/^(\d{1,2})\/(\d{1,2})\/(\d{4})/))) return m[3] + '-' + pad(m[1]) + '-' + pad(m[2]);
+  return '';
+}
+function pad(n) { return ('0' + n).slice(-2); }
 
 // The student's answers, kept as JSON text: { "1": "B", "2": ["A", "C"], "7": "lazy" }.
 function answers(a) {

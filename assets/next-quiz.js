@@ -41,7 +41,10 @@
         { path: '/44201/listening-quiz-13.html',  name: 'Listening quiz 2: Let Sleeping Dogs Lie' } ],
       [ { path: '/84202/reading-quiz-14.html',    name: 'the reading quiz' },
         { path: '/44201/listening-quiz-14-1.html', name: 'Listening quiz 1: Pull the Plug' },
-        { path: '/44201/listening-quiz-14-2.html', name: 'Listening quiz 2: Paying Lip Service' } ]
+        { path: '/44201/listening-quiz-14-2.html', name: 'Listening quiz 2: Paying Lip Service' } ],
+      [ { path: '/84202/reading-quiz-15.html',    name: 'the reading quiz' },
+        { path: '/44201/listening-quiz-15-1.html', name: 'Listening quiz 1: Home Is Where the Heart Is' },
+        { path: '/44201/listening-quiz-15-2.html', name: 'Listening quiz 2: Change of Heart' } ]
     ]
   };
   // Classes that are given all the passages of a practice test.

@@ -13,6 +13,10 @@
  *  - Blocks copy, cut, paste, right-click, dragging and printing. Selecting text still works,
  *    so the highlighter keeps working.
  *  - Hides "Try again", and adds a record of departures and time away to the result.
+ *  - One attempt a day: a student number that has already submitted this quiz (same passage) today,
+ *    Taipei time, cannot take it again. This browser remembers today's submissions and refuses at
+ *    the start; the Sheet's receiver (exam-reports.gs) also refuses, whatever the browser or device,
+ *    and the page then stops the quiz.
  *
  * A web page cannot stop a student using another device; this only detects and deters.
  */
@@ -119,6 +123,34 @@
     var s = Math.round(ms / 1000); if (s < 60) return s + ' s';
     return Math.floor(s / 60) + ' min ' + (s % 60) + ' s';
   }
+  // Same rules as normId in exam-reports.gs: no spaces, full-width characters made normal,
+  // capital letters, no leading zeros in an all-digit number.
+  function normId(v) {
+    var x = String(v == null ? '' : v)
+      .replace(/[\uFF01-\uFF5E]/g, function (c) { return String.fromCharCode(c.charCodeAt(0) - 0xFEE0); })
+      .replace(/\s+/g, '').toUpperCase();
+    return /^\d+$/.test(x) ? (x.replace(/^0+/, '') || '0') : x;
+  }
+  function taipeiDay(t) { return new Date(t + 8 * 3600000).toISOString().slice(0, 10); }
+  function passageName() { return only ? only.id.replace('passage-', 'Passage ') : 'All passages'; }
+  // This browser's record of today's submissions (kept past the 2-hour expiry of a saved attempt).
+  var SUBS = 'exam:subs';
+  function subKey(id) { return normId(id) + '|' + document.title.trim() + '|' + passageName(); }
+  function todaysSubs() {
+    var today = taipeiDay(Date.now()), list = [];
+    try { list = JSON.parse(localStorage.getItem(SUBS)) || []; } catch (e) {}
+    return list.filter(function (x) { return x && x.d === today; });
+  }
+  function noteSubmitted(id, at) {
+    if (!id) return;
+    var list = todaysSubs(), k = subKey(id), d = taipeiDay(at || Date.now());
+    if (!list.some(function (x) { return x.k === k; })) list.push({ d: d, k: k });
+    try { localStorage.setItem(SUBS, JSON.stringify(list.slice(-200))); } catch (e) {}
+  }
+  function submittedToday(id) {
+    var k = subKey(id);
+    return todaysSubs().some(function (x) { return x.k === k; });
+  }
   function totalAway() { return state.events.reduce(function (a, e) { return a + (e.ms || 0); }, 0); }
   function submitted(p) { var b = p.querySelector('.submit'); return !b || b.hidden; }
   function esc(t) { return String(t).replace(/[&<>"]/g, function (c) { return { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]; }); }
@@ -178,12 +210,12 @@
   // answers "ok". Only the newest report matters (it carries everything), so it replaces an unsent one,
   // and it is kept in this browser until delivered, even across a reload.
   function send(status) {
-    if (!REPORT_URL || !state.who || !state.session) return;
+    if (!REPORT_URL || !state.who || !state.session || state.blocked) return;
     state.seq++;
     var sc = scoreOf();
     state.outbox = JSON.stringify({
       session: state.session, seq: state.seq, status: status, cls: CLASS, test: document.title,
-      passage: only ? only.id.replace('passage-', 'Passage ') : 'All passages',
+      passage: passageName(),
       name: state.who.name, id: state.who.id, score: sc.score, outOf: sc.outOf,
       departures: state.events.length, awaySec: Math.round(totalAway() / 1000), auto: state.auto,
       started: state.startedAt, finished: state.finishedAt,
@@ -212,6 +244,7 @@
       return blind ? 'ok' : r.text();
     }).then(function (t) {
       inFlight = false;
+      if (/retake blocked/.test(t)) { delivered(body); refused(); return; }
       if (/^(ok|bad request)/.test(t)) { delivered(body); if (state.outbox) flush(); }
       else retry();                                            // busy or error: try again shortly
     }, function () {
@@ -297,6 +330,7 @@
     var sc = scoreOf();
     state.done = true; state.finishedAt = Date.now(); state.score = sc.score; state.outOf = sc.outOf;
     save(); updateBadge(); renderReports();
+    if (state.who) noteSubmitted(state.who.id, state.finishedAt);
     send('submitted');
     if (awayStart === null) toResult();            // if submitted while away, back() explains it on return
   }
@@ -379,12 +413,35 @@
   }, true);
   window.addEventListener('beforeprint', function () { if (state.started && !state.done) leave('tried to print'); });
 
+  // ---------- one attempt a day
+  function blockedCard(id) {
+    return '<h2>Already taken today</h2><p class="xm-warn">Student number ' + esc(id) +
+           ' has already submitted this quiz today.</p><p>Only one attempt a day is allowed, so this attempt does not count. ' +
+           'Ask your teacher if you need to take it again.</p>';
+  }
+  function hidePassages() { active.forEach(function (p) { p.hidden = true; }); }
+  function leaveFs() {
+    try { if (fsEl()) (document.exitFullscreen || document.webkitExitFullscreen).call(document); } catch (e) {}
+  }
+  // The receiver refused this attempt: stop the quiz and say why.
+  function refused() {
+    if (state.blocked) return;
+    state.blocked = true; state.done = true; state.outbox = null; awayStart = null;
+    clearTimeout(retryTimer);
+    save(); updateBadge(); hidePassages(); leaveFs();
+    show(blockedCard(state.who ? state.who.id : ''), false);
+  }
+
   // ---------- start
   function start() {
     if (!state.who) {
       var n = veil && veil.querySelector('#xm-name'), i = veil && veil.querySelector('#xm-id');
       var nv = n ? n.value.trim() : '', iv = i ? i.value.trim() : '';
       if (!nv || !iv) { var er = veil.querySelector('.xm-err'); if (er) er.hidden = false; (nv ? i : n).focus(); return; }
+      if (submittedToday(iv)) {
+        show(blockedCard(iv.slice(0, 40)) + '<button type="button">Back</button>', false, function () { location.reload(); });
+        return;
+      }
       state.who = { name: nv.slice(0, 80), id: iv.slice(0, 40) };
     }
     if (!state.session) state.session = newSession();
@@ -408,8 +465,14 @@
     '<li>Your result will show how many times you left and for how long. Your teacher may ask to see it.</li>' +
     '</ul>';
 
+  if (previous && previous.blocked) {
+    state = previous; hidePassages();
+    show(blockedCard(previous.who ? previous.who.id : ''));
+    return;
+  }
   if (previous && previous.done) {
     state = previous;
+    if (state.who) noteSubmitted(state.who.id, state.finishedAt);
     if (state.outbox) flush();                     // a report not yet delivered goes now
     show('<h2>Already submitted</h2><p>This quiz was submitted on this device at ' + clock(previous.finishedAt || previous.startedAt) +
          ' (Taipei time; left the page ' + previous.events.length + (previous.events.length === 1 ? ' time' : ' times') + ').</p>' +
