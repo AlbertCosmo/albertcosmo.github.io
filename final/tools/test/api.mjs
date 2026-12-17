@@ -168,6 +168,72 @@ test('final exam server', async (t) => {
     assert.equal(row(id).Computers, 2);
   });
 
+  await t.test('activity records: kept for each computer, merged after a move, given to the analysis', () => {
+    const id = '410000051';
+    const b = enter(id, dev(51), { name: 'Active', cls: '84202', agree: 1 });
+    assert.match(row(id).Events, /started, version [A-D]; agreed to the data notice/);
+    const act1 = { v: 1, dev: dev(51), t0: 1000, run: 5, q: { 1: ['0-0', 3, 3, 0, 5, 1] }, ev: [[3, 'a', '1', 'B', 1790]] };
+    // A save with the record and no new answers; then one with both.
+    assert.equal(gas.post({ a: 'sync', id, d: dev(51), tok: b.tok, act: act1 }).ok, true);
+    let acts = JSON.parse(row(id).Activity);
+    assert.deepEqual(Object.keys(acts), [dev(51)]);
+    assert.equal(acts[dev(51)].run, 5);
+    assert.equal(gas.sheet('Attempts').rows[0][27], 'Activity');
+    assert.ok(gas.sheet('Attempts').hidden.some((h) => h[0] === 28));
+    act1.run = 9;
+    gas.post({ a: 'sync', id, d: dev(51), tok: b.tok, seq: 1, ans: { 1: 'B' }, act: act1 });
+    assert.equal(JSON.parse(row(id).Activity)[dev(51)].run, 9);
+    assert.equal(row(id).Answers, '{"1":"B"}');
+    // Not an object, or too long: the cell is left as it was, and the save still works.
+    for (const bad of ['text', [1, 2], { big: 'x'.repeat(60000) }]) {
+      const r = gas.post({ a: 'sync', id, d: dev(51), tok: b.tok, seq: 2, ans: { 1: 'B', 2: 'C' }, act: bad });
+      assert.equal(r.ok, true);
+      assert.equal(JSON.parse(row(id).Activity)[dev(51)].run, 9);
+    }
+    assert.equal(row(id).Answers, '{"1":"B","2":"C"}');
+    // Moved to another computer: both records are kept.
+    T('pause', { id, op: 'op00000051' });
+    const m = gas.post({ a: 'start', id, pin: PIN, d: dev(52), name: 'Active' });
+    assert.equal(m.state, 'exam');
+    T('resume', { id, op: 'op00000052' });
+    // The old computer's record is not taken after the move.
+    gas.post({ a: 'sync', id, d: dev(51), tok: b.tok, act: { v: 1, run: 999 } });
+    assert.equal(JSON.parse(row(id).Activity)[dev(51)].run, 9);
+    const act2 = { v: 1, dev: dev(52), t0: 5000, run: 4, q: { 3: ['0-0', 2, 2, 0, 2, 1] }, ev: [] };
+    const r = gas.post({ a: 'submit', id, d: dev(52), tok: m.tok, seq: 3, ans: { 1: 'B', 2: 'C', 3: 'TRUE' }, act: act2 });
+    assert.equal(r.state, 'submitted');
+    acts = JSON.parse(row(id).Activity);
+    assert.deepEqual(Object.keys(acts).sort(), [dev(51), dev(52)]);
+    assert.equal(acts[dev(52)].run, 4);
+    // Too long together: the older computer's record is left out, the newer kept.
+    const big = { v: 1, dev: dev(52), t0: 5000, run: 6, pad: 'y'.repeat(40000) };
+    gas.post({ a: 'sync', id, d: dev(52), tok: m.tok, act: big });          // submitted already: not taken
+    assert.equal(JSON.parse(row(id).Activity)[dev(52)].run, 4);
+    // The teacher's analysis: review with act=1 gives the records; without, it does not.
+    const rv = T('review', { exam: 'demo', act: 1 });
+    assert.equal(rv.ok, true);
+    assert.equal(rv.acts, 1);
+    const mine = rv.attempts.find((x) => x.id === id);
+    assert.deepEqual(Object.keys(mine.act).sort(), [dev(51), dev(52)]);
+    assert.ok(rv.attempts.filter((x) => x.id !== id).every((x) => x.act === null));
+    const plain = T('review', { exam: 'demo' });
+    assert.equal(plain.acts, undefined);
+    assert.ok(plain.attempts.every((x) => !('act' in x)));
+  });
+
+  await t.test('activity records: the oldest computer is left out when the cell would be too long', () => {
+    const id = '410000052';
+    const b = enter(id, dev(53), { name: 'Big', cls: '84202' });
+    gas.post({ a: 'sync', id, d: dev(53), tok: b.tok, act: { v: 1, run: 1, pad: 'a'.repeat(30000) } });
+    T('pause', { id, op: 'op00000053' });
+    const m = gas.post({ a: 'start', id, pin: PIN, d: dev(54), name: 'Big' });
+    T('resume', { id, op: 'op00000054' });
+    gas.post({ a: 'sync', id, d: dev(54), tok: m.tok, act: { v: 1, run: 2, pad: 'b'.repeat(30000) } });
+    const acts = JSON.parse(row(id).Activity);
+    assert.deepEqual(Object.keys(acts), [dev(54)]);
+    assert.ok(row(id).Activity.length <= 49000);
+  });
+
   await t.test('reload: resume with the token only, on the same computer', () => {
     const id = '410000012';
     const b = enter(id, dev(13), { name: 'Reloader', cls: '84202' });
@@ -384,6 +450,6 @@ test('final exam server', async (t) => {
     const rec = sh.records().find((r) => String(r['Student no.']) === '410000011');
     assert.equal(typeof rec['Student no.'], 'string');
     assert.equal(typeof rec.Answers, 'string');
-    assert.deepEqual(sh.hidden, [[17, 5], [27, 1]]);
+    assert.deepEqual(sh.hidden, [[17, 5], [27, 1], [28, 1]]);     // 28: Activity, hidden when first written
   });
 });

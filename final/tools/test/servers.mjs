@@ -17,7 +17,7 @@ export async function startServers({ root, examsDir, gas, syncMs = 3000, latency
     let p = decodeURIComponent(url.pathname);
     if (p === '/final/config.js') {
       res.writeHead(200, { 'Content-Type': TYPES['.js'], 'Cache-Control': 'no-store' });
-      res.end(`window.FINAL_CONFIG = { api: ${JSON.stringify(apiUrl)}, syncMs: ${syncMs} };`);
+      res.end(`window.FINAL_CONFIG = { api: ${JSON.stringify(apiUrl)}, syncMs: ${syncMs}, actMs: ${syncMs} };`);
       return;
     }
     let file;
