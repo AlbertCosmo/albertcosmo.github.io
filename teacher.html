@@ -455,10 +455,13 @@
 
   $('#rows').addEventListener('click', function (e) {
     var b = e.target.closest('button[data-a]'); if (!b) return;
-    var id = b.closest('tr').dataset.id, a = (data.attempts.filter(function (x) { return x.id === id; })[0]) || {};
-    var who = a.name + ' (' + id + ')';
+    var shown = b.closest('tr').dataset.id, a = (data.attempts.filter(function (x) { return x.id === shown; })[0]) || {};
+    var who = a.name + ' (' + shown + ')';
+    // A number the Sheet stored as a number loses its leading zeros ("001" comes back as "1"), and the server takes
+    // only numbers of 3 characters or more: pad it back (the server ignores leading zeros when it finds the row).
+    var id = /^\d{1,2}$/.test(shown) ? ('00' + shown).slice(-3) : shown;
     switch (b.dataset.a) {
-      case 'log': open[id] = !open[id]; rows(); return;
+      case 'log': open[shown] = !open[shown]; rows(); return;
       case 'pause': return act('pause', { id: id });
       case 'resume': return act('resume', { id: id });
       case 'time': return act('time', { id: id, min: 5 });

@@ -444,7 +444,13 @@ try {
   });
 
   await step('teacher: reopen, reset, PIN shown large', async () => {
+    // A student number that the Sheet keeps as a number ("007" comes back as 7, too short for the server): Reset works.
+    const att = gas.sheet('Attempts'), src = att.rows.find((r) => r && String(r[0]) === 'typetest' && String(r[1]) === 'T100');
+    const copy = src.slice(); copy[1] = 7; att.rows.push(copy);
     await tp.click('#refresh');
+    await teacherRow(tp, '7', /Submitted/);
+    await teacherBtn(tp, '7', 'reset').click();
+    await tp.waitForFunction(() => !document.querySelector('tr[data-key="r|7"]'), null, { timeout: 15000 });
     await teacherRow(tp, 'T100', /Submitted/);
     await teacherBtn(tp, 'T100', 'reopen').click();
     await teacherRow(tp, 'T100', /Paused/);
