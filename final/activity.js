@@ -162,7 +162,8 @@
         var uid = uidOf(a), s = D.aud[uid] || (D.aud[uid] = [0, 0, 0, 0, 0, 0]), pos = Math.round(a.currentTime || 0), t = T();
         if (e.type === 'timeupdate') {
           var d = (a.currentTime || 0) - (a.__pos || 0);
-          if (!a.paused && d > 0 && d < 2) {
+          // During a seek the browser reports the new position before "seeked": not heard.
+          if (!a.paused && !a.__sk && d > 0 && d < 2) {
             s[4] = Math.round((s[4] + d) * 100) / 100;
             // The segment of the recording heard: which parts were heard again.
             var g = D.seg[uid] || (D.seg[uid] = []), b = Math.floor((a.__pos || 0) / SEG_S);
@@ -175,9 +176,17 @@
         } else if (e.type === 'play') { s[0]++; push([t, 'p', uid, pos]); }
         else if (e.type === 'pause') { if (!a.ended) { s[1]++; push([t, 'x', uid, pos]); } }
         else if (e.type === 'ended') { s[5]++; push([t, 'e', uid, pos]); }
-        else if (e.type === 'seeked') {
+        else if (e.type === 'seeking') {
+          // Where the seek started: the last position before it (the browser already shows the new one).
+          if (!a.__sk) { a.__sk = true; a.__from = a.__pos || 0; }
+        } else if (e.type === 'seeked') {
+          var from = Math.round(a.__sk ? a.__from : (a.__pos || 0)), last = D.ev[D.ev.length - 1];
+          a.__sk = false;
           if (a.__back) a.__back = false;
-          else { s[3]++; push([t, 'k', uid, Math.round(a.__pos || 0), pos]); }
+          // Dragging the slider makes several seeks in a row, with nothing heard between them:
+          // one event, from the first position to the last.
+          else if (last && last[1] === 'k' && last[2] === uid && last[4] === from && t - last[0] <= 2) { last[0] = t; last[4] = pos; }
+          else { s[3]++; push([t, 'k', uid, from, pos]); }
           a.__pos = a.currentTime || 0;
         } else if (e.type === 'volumechange') {
           var now = Date.now();
@@ -185,7 +194,7 @@
         }
       } catch (err) {}
     }
-    var AUD_EV = ['play', 'pause', 'ended', 'seeked', 'timeupdate', 'volumechange', 'durationchange', 'loadedmetadata'];
+    var AUD_EV = ['play', 'pause', 'ended', 'seeking', 'seeked', 'timeupdate', 'volumechange', 'durationchange', 'loadedmetadata'];
     AUD_EV.forEach(function (t) { root.addEventListener(t, aud, true); });
 
     var timer = setInterval(tick, 1000);

@@ -193,6 +193,14 @@ try {
     Object.assign(given1, await answer(amy1, SHEET[ver1], { 11: 'right' }));
     await au((a) => { a.currentTime = 0; });
     await amy1.waitForTimeout(1500);
+    // Jump ahead to 20 s while it plays, pause, go back to 15 s, and play again.
+    await au((a) => { a.currentTime = 20; });
+    await amy1.waitForTimeout(1200);
+    await au((a) => a.pause());
+    await au((a) => { a.currentTime = 15; });
+    await amy1.waitForTimeout(400);
+    await au((a) => a.play().catch(() => {}));
+    await amy1.waitForTimeout(1500);
     await au((a) => a.pause());
     Object.assign(given1, await answer(amy1, SHEET[ver1], { 12: 'right', 13: 'right', 14: 'right', 15: 'right' }));   // 11: above
     await waitSaved(amy1);
@@ -280,7 +288,17 @@ try {
     assert.ok(one.alen['1-0'] > 30);
     const a11 = one.ev.find((e) => e[1] === 'a' && e[2] === '11');
     assert.ok(a11 && a11[5] >= 2 && a11[6] === 1, 'question 11 answered at about 2-3 s, playing: ' + JSON.stringify(a11));
-    assert.ok(one.ev.some((e) => e[1] === 'k' && e[2] === '1-0' && e[4] === 0), 'the seek back to the start');
+    const ks = one.ev.filter((e) => e[1] === 'k' && e[2] === '1-0'), at = (k) => one.ev.indexOf(k);
+    assert.equal(ks.length, 3, 'three seeks: ' + JSON.stringify(ks));
+    assert.ok(ks[0][3] >= 2 && ks[0][4] === 0, 'the seek back to the start, from where it was: ' + JSON.stringify(ks[0]));
+    assert.ok(ks[1][3] >= 1 && ks[1][3] <= 3 && ks[1][4] === 20, 'the jump ahead, from about 1-2 s to 20 s: ' + JSON.stringify(ks[1]));
+    assert.ok(ks[2][3] >= 21 && ks[2][3] <= 22 && ks[2][4] === 15, 'back from about 21 s to 15 s: ' + JSON.stringify(ks[2]));
+    const px = one.ev.filter((e) => 'px'.includes(e[1]) && e[2] === '1-0' && at(e) > at(ks[1]));
+    assert.ok(px.length === 3 && px[0][1] === 'x' && px[0][3] >= 21 && px[1][1] === 'p' && px[1][3] === 15 && px[2][1] === 'x',
+      'pause at about 21 s, play at 15 s, pause: ' + JSON.stringify(px));
+    assert.ok(at(px[0]) < at(ks[2]) && at(ks[2]) < at(px[1]), 'in the order they happened');
+    assert.ok(one.seg['1-0'][3] >= 0.8 && one.seg['1-0'][4] >= 0.5, '15-20 s and 20-25 s heard: ' + JSON.stringify(one.seg));
+    assert.equal(one.aud['1-0'][3], 3, 'three seeks counted');
     assert.ok(one.ev.some((e) => e[1] === 'a' && e[2] === '1' && e[5] === null), 'a reading question has no recording position');
     assert.ok(two.env && two.env.vp === '1280x860');
     await teacherRow(tp, '410000001', /Submitted.*18 \/ 20/);
