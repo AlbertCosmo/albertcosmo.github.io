@@ -282,7 +282,12 @@ try {
     await shot(page, 'p5-exam-paper');
   });
 
-  await step('exams: an earlier exam: its students; its paper opens with its key', async () => {
+  await step('exams: an earlier exam: its students; its paper opens with its key, typed or kept by the server', async () => {
+    // The server kept the key of the earlier exam (row "Exam key typetest") while it was in Settings. Without that row:
+    const sh = gas.sheet('Settings'), at = sh.rows.findIndex((r) => r && String(r[0]).toLowerCase() === 'exam key typetest');
+    assert.ok(at > 0 && sh.rows[at][1] === KEY_TYPES, 'the server kept the key of typetest');
+    const kept = sh.rows.splice(at, 1)[0];
+    gas.cache.delete('settings');
     await page.click('#eviews button[data-v="students"]');
     await page.selectOption('#esel', 'typetest');
     await page.waitForSelector('#eout tr.pick:has-text("Tia Right")');
@@ -304,6 +309,18 @@ try {
     await shot(page, 'p6-types-student');
     await page.click('#eviews button[data-v="paper"]');
     await page.waitForSelector('#eout .paper .q');
+    assert.equal(await page.locator('#eout .q').count(), nT);
+    // With the row back, a new sign-in opens the earlier exam's papers without typing its key.
+    sh.rows.push(kept);
+    gas.cache.delete('settings');
+    await page.click('#eout2');
+    await page.fill('#epass', PASS);
+    await page.click('#eform button[type=submit]');
+    await page.waitForSelector('#emain:not([hidden])');
+    await page.selectOption('#esel', 'typetest');
+    await page.locator('#eout tr.pick', { hasText: 'Tia Right' }).click();
+    await page.waitForSelector('#eout .paper .q');
+    assert.equal(await page.locator('#eout form .k').count(), 0, 'no key asked');
     assert.equal(await page.locator('#eout .q').count(), nT);
   });
 

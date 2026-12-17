@@ -1,0 +1,46 @@
+/* A quiz or exam paper with its answers (assets/papers.js). The page defines the colours:
+   --bg --ink --mute --faint --rule --accent --card --ok --okbg --bad --badbg. */
+.paper{margin:6px 0 30px}
+.paper > h2{margin:0 0 4px; font-size:24px; line-height:1.25}
+.meta{margin:0 0 8px; font-size:15px; color:var(--faint)}
+.score{display:inline-block; margin:0 0 8px; padding:3px 13px; border-radius:999px; background:var(--okbg); color:var(--ok); font-weight:700}
+.sech{margin:26px 0 4px; font-size:21px; padding-bottom:6px; border-bottom:3px solid var(--ink)}
+.parth{margin:22px 0 6px; font-size:19px}
+.parth .pn{display:inline-block; margin-right:8px; font-size:13px; letter-spacing:.08em; text-transform:uppercase; color:var(--accent); font-weight:700}
+details.more{margin:8px 0; border:1px solid var(--rule); border-radius:8px; background:var(--card)}
+details.more > summary{cursor:pointer; padding:8px 14px; font-weight:650; color:var(--accent)}
+details.more > div{padding:2px 16px 12px; color:var(--mute)}
+details.more .text p{margin:0 0 10px}
+.aud{margin:8px 0; display:flex; flex-wrap:wrap; gap:10px; align-items:center}
+.aud audio{width:100%; max-width:520px}
+.grp{margin:18px 0 2px; padding-top:10px; border-top:2px solid var(--ink)}
+.grp h4{margin:0 0 2px; font-size:13.5px; letter-spacing:.1em; text-transform:uppercase; color:var(--accent); font-weight:700}
+.grp .ins{margin:0; font-size:15px; color:var(--mute)}
+.grp .lst{margin:6px 0 0; font-size:15px; color:var(--mute)}
+.q{padding:12px 0; border-bottom:1px solid var(--rule)}
+.qt{margin:0 0 6px; font-weight:600}
+.qn{display:inline-block; min-width:1.8em; color:var(--accent); font-weight:700}
+.mk{display:inline-block; margin-left:8px; padding:0 9px; border-radius:999px; font-size:13.5px; font-weight:700; vertical-align:1px}
+.mk.ok{background:var(--okbg); color:var(--ok)}
+.mk.bad{background:var(--badbg); color:var(--bad)}
+.mk.na{background:var(--bg); color:var(--faint); border:1px solid var(--rule)}
+.opts{list-style:none; margin:0 0 6px; padding:0}
+.opts li{display:flex; gap:10px; align-items:baseline; padding:3px 10px; margin:2px 0; border-radius:6px; color:var(--mute); border:1.5px solid transparent}
+.opts li .k{flex:0 0 auto; font-weight:700; min-width:1.3em}
+.opts li .t{flex:1 1 auto}
+.opts li .tag{flex:0 0 auto; font-size:13px; font-weight:700; white-space:nowrap}
+.opts li.ok{background:var(--okbg); color:var(--ink)}
+.opts li.ok .k, .opts li.ok .tag{color:var(--ok)}
+.opts li.ok.mine{border-color:var(--ok)}
+.opts li.bad{background:var(--badbg); color:var(--ink); border-color:var(--bad)}
+.opts li.bad .k, .opts li.bad .tag{color:var(--bad)}
+.line{margin:0 0 3px}
+.line .lb{color:var(--faint); font-weight:600}
+.line .ok{color:var(--ok); font-weight:700}
+.line .bad{color:var(--bad); font-weight:700}
+.line .na{color:var(--faint); font-style:italic}
+.ex{margin:4px 0 0; font-size:15px; color:var(--mute)}
+.ex q::before{content:"\201C"} .ex q::after{content:"\201D"}
+.hint{margin:4px 0 0; font-size:14px; color:var(--faint)}
+.vocab{margin:0; padding:0; list-style:none}
+.vocab li{padding:4px 0; border-bottom:1px solid var(--rule)}
