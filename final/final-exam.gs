@@ -18,7 +18,10 @@
  * > Version: New version > Deploy. This keeps the same Web app URL.
  *
  * The teacher's preview page (preview.html) reads the answers through this server too ("review" below). It works
- * only with a Teacher passphrase of 12 characters or more.
+ * only with a Teacher passphrase of 12 characters or more. So do the teacher page's "Quizzes and exams" ("key" below):
+ * they get the Exam key of the exam in Settings, and of any earlier exam kept in an "Exam key <exam>" row of the
+ * Settings tab. The server writes that row itself for the exam in Settings once its key is checked (keepKey, while the
+ * teacher page is open), so that an exam's paper and answers can still be opened after Settings moves on.
  *
  * The exam papers on the website are encrypted. This server holds the Exam key: it gives each student the key
  * to their own version only, after the PIN, and marks the answers here. The answer file on the website holds
@@ -398,6 +401,7 @@ function teacherDo(q, st) {
       return tOne(q, st);
     case 'pauseAll': case 'resumeAll': return tAll(q, st);
     case 'review': return tReview(q, st);
+    case 'key': return tKey(q, st);
   }
   return fail('bad-request');
 }
@@ -407,6 +411,7 @@ function tList(st) {
   if (!st.exam) exErr = 'No exam is set in the Settings tab.';
   else try { ex = examFile(st); } catch (err) { exErr = 'The exam "' + st.exam + '" could not be read from the website (' + String(err.message || err).slice(0, 80) + ').'; }
   var keyOk = !!(ex && st.key && hmacHex(st.key, 'check|' + st.exam).slice(0, 16) === ex.check);
+  if (keyOk) keepKey(st);
   var sh = attemptsSheet(), now = Date.now();
   var list = [];
   var last = sh.getLastRow();
@@ -574,10 +579,39 @@ function tReview(q, st) {
     });
   });
   if (st.exam && !names[st.exam]) names[st.exam] = 0;
+  Object.keys(st.keys || {}).forEach(function (n) { if (!names[n]) names[n] = 0; });
   return ok({
-    exam: want, current: st.exam, key: want && want === st.exam ? st.key : '',
+    exam: want, current: st.exam, key: keyOf(st, want),
     exams: Object.keys(names).sort().map(function (n) { return { exam: n, rows: names[n] }; }), attempts: list
   });
+}
+
+// For the teacher page (Quizzes and exams): the Exam key of one exam, to open its paper and its answers on the
+// teacher's computer. Like "review", it needs a Teacher passphrase of at least REVIEW_MIN_PASS characters.
+function tKey(q, st) {
+  if (st.pass.length < REVIEW_MIN_PASS) return fail('weak-pass');
+  var want = String(q.exam == null ? '' : q.exam).trim().toLowerCase().slice(0, 60) || st.exam;
+  return ok({ exam: want, current: st.exam, key: keyOf(st, want) });
+}
+function keyOf(st, exam) { return exam ? (st.keys || {})[exam] || (exam === st.exam ? st.key : '') : ''; }
+
+// The Exam key of the exam in Settings, once it is known to be right, is also written to an "Exam key <exam>" row of
+// the Settings tab, so that the teacher pages can still open that exam's paper after another exam is set above.
+// Written once: the next reading of Settings finds the row.
+function keepKey(st) {
+  if (!st.exam || !st.key || (st.kept || {})[st.exam] === st.key) return;
+  var cache = CacheService.getScriptCache(), ck = 'keep|' + st.exam;
+  if (cache.get(ck)) return;                      // it could not be written a moment ago: try again later
+  var lock = LockService.getScriptLock();
+  if (!lock.tryLock(3000)) return;
+  try {
+    var sh = settingsSheet(), r = settingRow(sh, 'Exam key ' + st.exam);
+    sh.getRange(r, 2).setNumberFormat('@').setValue(st.key);
+    sh.getRange(r, 3).setValue('Kept by the server: the Exam key of ' + st.exam + ', so that the teacher pages can still show its paper and answers later. Keep it private.');
+    cache.remove('settings');
+  } catch (err) {
+    cache.put(ck, '1', 600);
+  } finally { lock.releaseLock(); }
 }
 
 // ======================================================================================= rows
@@ -682,6 +716,13 @@ function settings() {
   };
   if (!/^[a-z0-9][a-z0-9-]{0,40}$/.test(st.exam)) st.exam = '';
   if (!/^[0-9a-f]{64}$/.test(st.key)) st.key = '';
+  // Keys of other exams: rows "Exam key <exam>" (also "Exam key: <exam>" or "Exam key (<exam>)").
+  st.keys = {}; st.kept = {};
+  Object.keys(map).forEach(function (label) {
+    var m = /^exam key\s*[:(]?\s*([a-z0-9][a-z0-9-]{0,40})\)?$/.exec(label), k = String(map[label] == null ? '' : map[label]).trim().toLowerCase();
+    if (m && /^[0-9a-f]{64}$/.test(k)) st.keys[m[1]] = st.kept[m[1]] = k;
+  });
+  if (st.exam && st.key) st.keys[st.exam] = st.key;
   cache.put('settings', JSON.stringify(st), 20);
   return st;
 }

@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <meta name="robots" content="noindex, nofollow">
 <title>Teacher</title>
+<link rel="stylesheet" href="assets/papers.css?v=20261217">
 <style>
   :root{
     --bg:#fbfaf8; --ink:#0d0d0d; --mute:#3f3e3b; --faint:#67655f;
@@ -28,7 +29,7 @@
   button.alt{background:transparent; color:var(--ink); border-color:var(--rule)}
   button.warnb{background:transparent; color:var(--bad); border-color:var(--bad)}
   button:disabled{opacity:.5; cursor:default}
-  @media (prefers-color-scheme: dark){ button:not(.alt):not(.warnb){color:#141414} }
+  @media (prefers-color-scheme: dark){ button:not(.alt):not(.warnb):not(.linkish):not(.pi){color:#141414} }
   input, select{font:inherit; padding:7px 10px; border:1.5px solid var(--rule); border-radius:7px; background:var(--bg); color:var(--ink)}
   .panel{background:var(--card); border:1px solid var(--rule); border-radius:10px; padding:16px 18px}
   .login{max-width:480px; margin:10vh auto}
@@ -74,6 +75,47 @@
   .big .p{font:700 22vw/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; letter-spacing:.08em}
   .big .u{font-size:2.2vw; color:var(--faint); margin-top:2vw}
   @media (max-width:900px){ .top{grid-template-columns:1fr} th.opt, td.opt{display:none} }
+
+  /* tabs */
+  .tabs{display:flex; flex-wrap:wrap; gap:6px; margin:0 0 18px; border-bottom:2px solid var(--rule)}
+  .tabs button.alt{border:0; border-bottom:3px solid transparent; border-radius:0; padding:8px 14px; margin-bottom:-2px; font-size:16px; color:var(--mute)}
+  .tabs button.alt.on{color:var(--accent); border-bottom-color:var(--accent)}
+
+  /* quizzes and exams: the list on the left, the paper on the right */
+  .row{display:flex; flex-wrap:wrap; gap:10px; align-items:flex-end}
+  .row label{display:flex; flex-direction:column; gap:4px; font-size:14px; font-weight:650; color:var(--mute)}
+  .row label.grow{flex:1 1 320px}
+  .fine{font-size:14px; color:var(--faint)}
+  .note{margin:10px 0; padding:10px 14px; border-radius:8px; background:var(--warnbg); color:var(--warn)}
+  .pgrid{display:grid; grid-template-columns:minmax(280px,390px) minmax(0,1fr); gap:20px; align-items:start; margin-top:16px}
+  .pside{position:sticky; top:10px; max-height:calc(100vh - 20px); overflow:auto; padding:12px 14px}
+  .pside .tools{margin:0 0 8px; flex-wrap:nowrap}
+  .pside .tools select{flex:1 1 auto; min-width:0}
+  .pside .tools button{white-space:nowrap}
+  .pcls{margin:0 0 16px}
+  .pcls h3{margin:0 0 4px; font-size:15.5px}
+  .pcls h3 span{font-weight:500; color:var(--mute)}
+  .pcls h3 a{font-size:13px; font-weight:600; margin-left:4px}
+  .pweek{display:grid; grid-template-columns:4.6em minmax(0,1fr); gap:0 8px; padding:4px 0; border-top:1px solid var(--rule)}
+  .pweek .w{font-size:12.5px; font-weight:700; color:var(--faint); padding-top:4px; white-space:nowrap}
+  .pweek .w small{display:block; font-weight:500}
+  .pitems{display:flex; flex-direction:column; align-items:flex-start}
+  button.pi{background:none; border:0; border-radius:6px; color:var(--accent); padding:3px 7px; margin:1px -7px; text-align:left; font-weight:600; font-size:14.5px; line-height:1.35}
+  button.pi:hover{background:var(--bg)}
+  button.pi.on{background:var(--accent); color:var(--card)}
+  button.pi .k{font-size:11.5px; font-weight:700; letter-spacing:.06em; text-transform:uppercase; opacity:.75; margin-right:6px}
+  .pview{min-width:0}
+  .pview .phead{display:flex; flex-wrap:wrap; gap:8px; align-items:center; margin:0 0 6px}
+  .chips{display:flex; flex-wrap:wrap; gap:6px; align-items:center}
+  .chips button.alt{border-radius:999px; padding:4px 13px; font-size:14px; color:var(--accent); border-color:var(--accent)}
+  .chips button.alt.on{background:var(--accent); color:var(--card)}
+  .pempty{padding:40px 10px; text-align:center; color:var(--faint)}
+  @media (max-width:900px){ .pgrid{grid-template-columns:1fr} .pside{position:static; max-height:none} }
+  @media print{
+    #login, .tabs, #control, #papers > h1, #papers > .sub, .pside, .noprint{display:none!important}
+    body{background:#fff; color:#000} .wrap{max-width:none; padding:0} .pgrid{display:block; margin:0}
+    details.more{border:0} details.more > summary{display:none} details.more > div{padding:0}
+  }
 </style>
 </head>
 <body>
@@ -89,6 +131,11 @@
   </section>
 
   <section id="main" hidden>
+    <nav class="tabs" role="tablist">
+      <button type="button" class="alt on" data-tab="control">Final exam control</button>
+      <button type="button" class="alt" data-tab="papers">Quizzes and exams: content and keys</button>
+    </nav>
+    <div id="control">
     <h1 id="title">Final exam</h1>
     <p class="sub" id="sub"></p>
     <div id="alerts"></div>
@@ -131,10 +178,35 @@
       </ol>
       <p><b>Reopen</b> lets a submitted student continue (it comes back paused). <b>Reset</b> deletes the attempt so the student starts again from the beginning (the old row stays in the Sheet, marked reset).</p>
     </div>
+    </div>
+
+    <div id="papers" hidden>
+      <h1>Quizzes and exams</h1>
+      <p class="sub">Every quiz and exam linked from the class pages, by week, with its content and its answer key. The class pages are read each time, so new links show up by themselves.
+        To see students&rsquo; answers, use <a href="preview.html">the preview page</a>.</p>
+      <form class="panel row noprint" id="lkform" autocomplete="off">
+        <label class="grow">Or open any quiz or exam by its link
+          <input id="lk" spellcheck="false" placeholder="e.g. https://albertcosmo.github.io/84202/reading-quiz-14.html?c=84202&amp;exam"></label>
+        <button type="submit">Show content and key</button>
+        <p class="err" id="lkerr" style="flex-basis:100%; margin:0" hidden></p>
+      </form>
+      <div class="pgrid">
+        <div class="panel pside">
+          <div class="tools">
+            <select id="pcls" aria-label="Class"><option value="">All classes</option></select>
+            <button type="button" class="alt" id="preload">Read again</button>
+          </div>
+          <p class="upd" id="pstat">Reading the class pages&hellip;</p>
+          <div id="plist"></div>
+        </div>
+        <div class="pview" id="pview"><p class="pempty">Choose a quiz or an exam on the left.</p></div>
+      </div>
+    </div>
   </section>
 </div>
 
 <script src="final/config.js?v=20261215"></script>
+<script src="assets/papers.js?v=20261217"></script>
 <script>
 (function () {
   'use strict';
@@ -157,7 +229,7 @@
 
   var pass = '';
   try { pass = sessionStorage.getItem('final:tpass') || ''; } catch (e) {}
-  var data = null, fetchedAt = 0, open = {}, timer = null, busy = false;
+  var data = null, fetchedAt = 0, open = {}, timer = null, busy = false, tabbed = false;
   var ERR = { 'bad-pass': 'That passphrase is not right.', 'locked': 'Too many wrong passphrases. Wait 10 minutes.',
               'no-passphrase': 'Set a Teacher passphrase in the Settings tab of the exam Sheet first.' };
 
@@ -212,6 +284,7 @@
   function show(r) {
     data = r; fetchedAt = performance.now();
     $('#login').hidden = true; $('#main').hidden = false;
+    if (!tabbed) { tabbed = true; tab(location.hash === '#papers' ? 'papers' : 'control'); }
     $('#title').textContent = r.title || 'Final exam';
     $('#sub').innerHTML = 'Exam <b>' + esc(r.exam || '(none)') + '</b>' + (r.build ? ' &middot; build ' + esc(r.build) : '') +
       ' &middot; <a href="final/" target="_blank" rel="noopener">student page</a>' +
@@ -340,6 +413,346 @@
     document.body.appendChild(d);
   });
   setInterval(rows, 1000);
+
+  // ================================================================ quizzes and exams: content and keys
+  // The class pages are read for their links to quiz pages and to the exam page (final/); any of them is shown here
+  // with its answers (assets/papers.js). An exam paper is encrypted: it opens with its Exam key, which the server gives
+  // (the exam in the Settings tab, and any exam with an "Exam key <exam>" row there) or which the teacher types.
+  var P = window.Papers, el = P.el;
+  var CLASS_PAGES = [['84202', 'Sophomore English (I)'], ['44201', 'Sophomore English (I)'], ['19203', 'Sophomore English (I)'],
+    ['89154', 'English Enrichment'], ['advanced', 'Freshman Advanced English'], ['intermediate', 'Intermediate English'],
+    ['sophomore-english', 'Sophomore English (I)']];          // new five-digit class folders are found in the repository
+  var KNOWN_EXAMS = ['final-19203', 'mock-44201', 'demo'];   // used only when GitHub cannot list final/exams/
+  var REPO_TREE = 'https://api.github.com/repos/AlbertCosmo/albertcosmo.github.io/git/trees/main?recursive=1';
+  var SITE_HOST = 'albertcosmo.github.io';
+  var QUIZ_PAGE = /(?:quiz|test)[^\/]*\.html$/i;             // a quiz page, by its file name
+  var Q = { loading: null, tree: null, classes: [], items: {}, exams: [], unlinked: [], keys: {}, opened: {}, cur: null, busy: 0, redraw: 0 };
+  try { Q.keys = JSON.parse(sessionStorage.getItem('final:keys') || '{}') || {}; } catch (e) {}
+  function saveKeys() { try { sessionStorage.setItem('final:keys', JSON.stringify(Q.keys)); } catch (e) {} }
+  function all(sel) { return [].slice.call(document.querySelectorAll(sel)); }
+  function within(p, ms) { return Promise.race([p, new Promise(function (ok, no) { setTimeout(function () { no(new Error('timeout')); }, ms); })]); }
+
+  function tab(name) {
+    all('.tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === name); });
+    $('#control').hidden = name !== 'control';
+    $('#papers').hidden = name !== 'papers';
+    if (history.replaceState) history.replaceState(null, '', name === 'papers' ? '#papers' : location.pathname + location.search);
+    if (name === 'papers') readAll(false);
+  }
+  all('.tabs button').forEach(function (b) { b.addEventListener('click', function () { tab(b.dataset.tab); }); });
+
+  // ---------- links
+  // The path of a link on this site ('84202/reading-quiz-14.html', 'final/'), or null. A link to the live site counts
+  // as this site, so that a link copied from a class page also works on a copy of the site.
+  function sitePath(u) {
+    if (u.host === SITE_HOST && location.host !== SITE_HOST) u = new URL(u.pathname.replace(/^\//, ''), P.ROOT);
+    if (u.href.indexOf(P.ROOT) !== 0) return null;
+    return decodeURIComponent(u.pathname.slice(new URL(P.ROOT).pathname.length));
+  }
+  // { kind: 'quiz', path } | { kind: 'exam', exam } (a folder of final/exams/) | { kind: 'exam', cls } (the exam page) | null
+  function classify(u) {
+    var path = sitePath(u), m;
+    if (path == null) return null;
+    if ((m = /^final\/exams\/([a-z0-9][a-z0-9-]*)(\/|$)/.exec(path))) return { kind: 'exam', exam: m[1] };
+    if (/^final\/(index\.html)?$/.test(path)) return { kind: 'exam', cls: u.searchParams.get('c') || '' };
+    if (/^[^\/]+\/[^\/]+\.html$/.test(path) && QUIZ_PAGE.test(path)) return { kind: 'quiz', path: path };
+    return null;
+  }
+  // The exam page (final/) gives whatever exam is in the Settings tab. The exam meant for a class is the folder of
+  // final/exams/ with the class in its name ("mock" or "final" as the link says); with none, the exam in Settings.
+  function examsFor(code, context) {
+    if (!code) return data && data.exam ? [data.exam] : [];
+    var c = Q.exams.filter(function (n) { return n !== 'demo' && n.indexOf(code) > -1; });
+    var want = /\bmock\b/i.test(context) ? 'mock' : /\bfinal\b/i.test(context) ? 'final' : '';
+    var pref = c.filter(function (n) { return want && n.indexOf(want) === 0; });
+    c = pref.length ? pref : c;
+    return c.length ? c : data && data.exam ? [data.exam] : [];
+  }
+  function quizItem(path) {
+    var id = 'q:' + path;
+    return Q.items[id] || (Q.items[id] = { id: id, kind: 'quiz', path: path, url: P.ROOT + path, title: '', info: null, from: [] });
+  }
+  function examItem(name) {
+    var id = 'e:' + name;
+    return Q.items[id] || (Q.items[id] = { id: id, kind: 'exam', exam: name, kj: null, ver: '', from: [] });
+  }
+  // The week a link is in: the nearest block with one week label (.wk) in it, its heading as the topic.
+  function weekOf(a) {
+    for (var e = a.parentElement; e && e.tagName !== 'BODY'; e = e.parentElement) {
+      var wks = e.querySelectorAll('.wk');
+      if (wks.length > 1) break;
+      if (wks.length === 1) {
+        var wk = wks[0], label = '', h3 = e.querySelector('h3'), date = wk.querySelector('span');
+        [].forEach.call(wk.childNodes, function (n) { if (n.nodeType === 3) label += n.textContent; });
+        return { label: label.trim() || wk.textContent.trim(), date: date ? date.textContent.trim() : '', topic: h3 ? h3.textContent.trim() : '' };
+      }
+    }
+    return { label: 'Other', date: '', topic: '' };
+  }
+  function readClass(c, html) {
+    var base = new URL(c.folder + '/', P.ROOT), doc = new DOMParser().parseFromString(html, 'text/html'), byWeek = {};
+    c.name = c.name || (doc.title || '').split(/[:—–]/)[0].trim() || 'Class ' + c.folder;
+    c.weeks = [];
+    [].forEach.call(doc.querySelectorAll('a[href]'), function (a) {
+      var u, k;
+      try { u = new URL(a.getAttribute('href'), base); } catch (e) { return; }
+      if (!(k = classify(u))) return;
+      var w = weekOf(a), wk = byWeek[w.label];
+      if (!wk) { wk = byWeek[w.label] = { label: w.label, date: w.date, topic: w.topic, links: [] }; c.weeks.push(wk); }
+      var context = (a.parentElement || a).textContent;
+      var items = k.kind === 'quiz' ? [quizItem(k.path)] : (k.exam ? [k.exam] : examsFor(k.cls || c.folder, context)).map(examItem);
+      if (k.kind === 'exam' && !items.length) items = [examItem('')];
+      var m = /^#passage-(\d+)$/.exec(u.hash);
+      items.forEach(function (it) {
+        var ent = wk.links.filter(function (x) { return x.item === it; })[0];
+        if (!ent) { ent = { item: it, passages: [], whole: false }; wk.links.push(ent); it.from.push({ cls: c.folder, week: wk.label, topic: wk.topic, page: k.kind === 'exam' && !k.exam }); }
+        if (m) { if (ent.passages.indexOf(m[1]) < 0) ent.passages.push(m[1]); } else ent.whole = true;
+      });
+    });
+  }
+
+  // ---------- reading the class pages (and, from GitHub, the list of files: new classes, exams, quizzes not linked)
+  function readAll(again) {
+    if (Q.loading && !again) return Q.loading;
+    $('#pstat').textContent = 'Reading the class pages…';
+    var tree = Q.tree && !again ? Promise.resolve(Q.tree) : within(fetch(REPO_TREE).then(function (r) { return r.ok ? r.json() : null; }), 8000)
+      .then(function (d) { return d && d.tree ? d.tree.map(function (x) { return x.path; }) : null; }, function () { return null; });
+    Q.loading = tree.then(function (paths) {
+      Q.tree = paths;
+      var ex = {};
+      if (paths) paths.forEach(function (p) { var m = /^final\/exams\/([a-z0-9][a-z0-9-]*)\/key\.json$/.exec(p); if (m) ex[m[1]] = 1; });
+      else KNOWN_EXAMS.forEach(function (n) { ex[n] = 1; });
+      if (data && data.exam) ex[data.exam] = 1;
+      Q.exams = Object.keys(ex).sort();
+      var list = CLASS_PAGES.map(function (c) { return { folder: c[0], name: c[1] }; });
+      if (paths) paths.forEach(function (p) {
+        var m = /^(\d{5})\/index\.html$/.exec(p);
+        if (m && !list.some(function (c) { return c.folder === m[1]; })) list.push({ folder: m[1], name: '' });
+      });
+      Q.items = {}; Q.classes = list;
+      return Promise.all(list.map(function (c) {
+        return fetch(P.ROOT + c.folder + '/', { cache: 'no-cache' }).then(function (r) { if (!r.ok) throw new Error('HTTP ' + r.status); return r.text(); })
+          .then(function (html) { readClass(c, html); c.err = ''; }, function (e) { c.err = e.message || 'error'; c.weeks = []; });
+      }));
+    }).then(function () {
+      Q.unlinked = [];
+      (Q.tree || []).forEach(function (p) {
+        if (/^[^\/]+\/[^\/]+\.html$/.test(p) && !/^final\//.test(p) && QUIZ_PAGE.test(p) && !Q.items['q:' + p]) Q.unlinked.push(quizItem(p));
+      });
+      Q.exams.forEach(function (n) { if (!Q.items['e:' + n]) Q.unlinked.push(examItem(n)); });
+      var sel = $('#pcls'), had = sel.value;
+      sel.innerHTML = '<option value="">All classes</option>' + Q.classes.filter(function (c) { return c.weeks.length; })
+        .map(function (c) { return '<option value="' + esc(c.folder) + '">' + esc(c.folder) + ', ' + esc(c.name) + '</option>'; }).join('');
+      sel.value = had;
+      if (sel.value !== had) sel.value = '';
+      var n = Object.keys(Q.items).length - Q.unlinked.length, bad = Q.classes.filter(function (c) { return c.err; });
+      $('#pstat').innerHTML = esc(n) + ' quizzes and exams linked from ' + Q.classes.filter(function (c) { return c.weeks.length; }).length + ' class pages, read at ' + tpe(Date.now()) +
+        (bad.length ? '. <span class="stale">Not read: ' + bad.map(function (c) { return esc(c.folder); }).join(', ') + '.</span>' : '.') +
+        (Q.tree ? '' : ' (GitHub could not be asked for new classes and exams.)');
+      drawList();
+      // Titles: each quiz page and each exam's public file (key.json, no answers in it) is read once.
+      Object.keys(Q.items).forEach(function (id) {
+        var it = Q.items[id];
+        if (it.kind === 'quiz') P.readQuiz(it.url).then(function (info) { it.info = info; it.title = info.title; later(); }, function () {});
+        else if (it.exam && !it.kj) fetch(P.ROOT + 'final/exams/' + encodeURIComponent(it.exam) + '/key.json', { cache: 'no-cache' })
+          .then(function (r) { return r.ok ? r.json() : null; }).then(function (kj) { if (kj) { it.kj = kj; later(); } }, function () {});
+      });
+    });
+    return Q.loading;
+  }
+  function later() { clearTimeout(Q.redraw); Q.redraw = setTimeout(drawList, 120); }
+
+  // ---------- the list
+  function label(it) {
+    if (it.kind === 'quiz') return esc(it.title || it.path.split('/').pop().replace(/\.html$/, '').replace(/-/g, ' '));
+    if (!it.exam) return '<span class="k">Exam</span>the exam in the Settings tab (none is set)';
+    return '<span class="k">Exam</span>' + esc(it.kj && it.kj.title ? it.kj.title + ' (' + it.exam + ')' : it.exam);
+  }
+  // A link to some passages of a quiz (#passage-1) opens those; the label says so once the quiz is read.
+  function button(it, ent) {
+    var pass = ent && !ent.whole ? ent.passages : [];
+    var some = pass.length && it.info && it.info.passages.length > 1 && pass.length < it.info.passages.length;
+    return '<button type="button" class="pi" data-id="' + esc(it.id) + '" data-pass="' + esc(pass.join(',')) + '">' + label(it) +
+      (some ? ' &middot; passage' + (ent.passages.length > 1 ? 's ' : ' ') + esc(ent.passages.join(', ')) : '') + '</button>';
+  }
+  function drawList() {
+    var f = $('#pcls').value, html = '';
+    Q.classes.forEach(function (c) {
+      if (!c.weeks.length || (f && f !== c.folder)) return;
+      html += '<div class="pcls"><h3>' + esc(c.folder) + ' <span>' + esc(c.name) + '</span> <a href="' + esc(c.folder) + '/" target="_blank" rel="noopener">class page</a></h3>';
+      c.weeks.forEach(function (w) {
+        html += '<div class="pweek"><div class="w" title="' + esc(w.topic) + '">' + esc(w.label) + (w.date ? '<small>' + esc(w.date) + '</small>' : '') + '</div><div class="pitems">' +
+          w.links.map(function (e) { return button(e.item, e); }).join('') + '</div></div>';
+      });
+      html += '</div>';
+    });
+    if (!f && Q.unlinked.length) html += '<div class="pcls"><h3>On the site, not linked from a class page</h3><div class="pweek"><div class="w"></div><div class="pitems">' +
+      Q.unlinked.map(function (it) { return button(it, null); }).join('') + '</div></div></div>';
+    $('#plist').innerHTML = html || '<p class="fine">No links to quizzes or exams were found.</p>';
+    markOn();
+  }
+  function markOn() { all('#plist button.pi').forEach(function (b) { b.classList.toggle('on', !!Q.cur && b.dataset.id === Q.cur.id); }); }
+  $('#pcls').addEventListener('change', drawList);
+  $('#preload').addEventListener('click', function () { readAll(true); });
+  $('#plist').addEventListener('click', function (e) {
+    var b = e.target.closest('button.pi'), it = b && Q.items[b.dataset.id];
+    if (it) openItem(it, b.dataset.pass ? b.dataset.pass.split(',') : null);
+  });
+
+  // ---------- showing one
+  function linkedFrom(it) {
+    if (!it.from.length) return 'not linked from a class page';
+    return 'linked from ' + it.from.map(function (x) { return '<b>' + esc(x.cls) + '</b> (' + esc(x.week) + (x.topic ? ': ' + esc(x.topic) : '') + ')'; }).join(', ');
+  }
+  function bar(v) {
+    var d = el('div', 'phead noprint');
+    var b1 = el('button', 'alt', 'Open all passages'), b2 = el('button', 'alt', 'Print');
+    b1.type = b2.type = 'button';
+    b1.addEventListener('click', function () { all('#pview details.more').forEach(function (x) { x.open = true; }); });
+    b2.addEventListener('click', function () { all('#pview details.more').forEach(function (x) { x.open = true; }); window.print(); });
+    d.appendChild(b1); d.appendChild(b2); v.appendChild(d);
+    return d;
+  }
+  function openItem(it, only) {
+    var mine = ++Q.busy, v = $('#pview');
+    Q.cur = it; markOn();
+    v.innerHTML = '<p class="fine">Loading&hellip;</p>';
+    Q.reveal = window.matchMedia('(max-width: 900px)').matches;      // one column: the paper is below the list
+    reveal(false);
+    if (it.kind === 'quiz') showQuiz(it, only, mine); else showExam(it, mine);
+  }
+  function reveal(done) { if (Q.reveal) { $('#pview').scrollIntoView({ block: 'start' }); if (done) Q.reveal = false; } }
+  function showQuiz(it, only, mine) {
+    P.readQuiz(it.url).then(function (info) {
+      if (mine !== Q.busy) return;
+      it.info = info; it.title = info.title || it.title;
+      var v = $('#pview'), n = info.passages.length;
+      var some = only && n > 1 && only.length < n ? only : null;
+      v.innerHTML = ''; bar(v);
+      var sec = el('section', 'paper');
+      sec.appendChild(el('h2', null, esc(info.title || it.path)));
+      sec.appendChild(el('p', 'meta', esc(it.path) + ' &middot; ' + linkedFrom(it) + ' &middot; <a href="' + esc(it.path) + '" target="_blank" rel="noopener">open the quiz page</a>'));
+      if (some) {
+        var note = el('p', 'note noprint', 'The link opens passage ' + esc(some.join(', ')) + ' of ' + n + '; only ' + (some.length > 1 ? 'those are' : 'that one is') + ' shown. ');
+        var b = el('button', 'alt', 'Show all ' + n + ' passages'); b.type = 'button';
+        b.addEventListener('click', function () { openItem(it, null); });
+        note.appendChild(b); sec.appendChild(note);
+      }
+      P.quizBody(sec, info, { who: 'key', only: some });
+      v.appendChild(sec);
+      reveal(true);
+    }, function (e) {
+      if (mine !== Q.busy) return;
+      $('#pview').innerHTML = '<p class="alert">' + (e && /no questions/.test(e.message) ? 'There are no quiz questions on <b>' + esc(it.path) + '</b> that this page can read.'
+        : '<b>' + esc(it.path) + '</b> could not be read (' + esc(e && e.message || 'error') + ').') + '</p>';
+    });
+  }
+
+  // The Exam key: kept on this page (for this browser tab), or from the server, or typed.
+  function examKey(exam) {
+    if (Q.keys[exam]) return Promise.resolve({ key: Q.keys[exam] });
+    var ask = function (what) { return call({ a: 'teacher', pass: pass, do: what, exam: exam }); };
+    return ask('key').then(function (r) { return !r.ok && r.error === 'bad-request' ? ask('review') : r; }).then(function (r) {
+      if (r.ok && /^[0-9a-f]{64}$/.test(r.key || '')) { Q.keys[exam] = r.key; saveKeys(); return { key: r.key }; }
+      return { why: r.ok ? (r.current === exam ? 'none' : 'not-kept') : r.error, current: r.current || (data && data.exam) || '' };
+    }, function () { return { why: 'offline' }; });
+  }
+  function openE(exam, key) {
+    var k = exam + '|' + key;
+    if (!Q.opened[k]) { Q.opened[k] = P.openExam(exam, key); Q.opened[k].catch(function () { delete Q.opened[k]; }); }
+    return Q.opened[k];
+  }
+  function showExam(it, mine) {
+    var v = $('#pview');
+    if (!it.exam) { v.innerHTML = '<p class="note">This link opens the exam set in the Settings tab of the exam Sheet, and none is set there now.</p>'; return; }
+    examKey(it.exam).then(function (k) {
+      if (mine !== Q.busy) return;
+      if (!k.key) return keyForm(it, k, mine);
+      openE(it.exam, k.key).then(function (E) { if (mine === Q.busy) drawExam(it, E); }, function (e) {
+        if (mine !== Q.busy) return;
+        if (e && e.message === 'wrong-key') { delete Q.keys[it.exam]; saveKeys(); }
+        keyForm(it, { why: e && e.message === 'wrong-key' ? 'wrong-kept' : 'open', detail: e && e.message }, mine);
+      });
+    });
+  }
+  function keyForm(it, k, mine) {
+    var x = esc(it.exam), cur = esc(k.current || '');
+    var why = {
+      'not-kept': 'The exam server has the Exam key of the exam in the Settings tab' + (cur ? ' (now <b>' + cur + '</b>)' : '') +
+        ' and of any exam with an <b>Exam key ' + x + '</b> row in that tab, but not of <b>' + x + '</b>.',
+      'none': 'There is no valid Exam key in the Settings tab of the exam Sheet.',
+      'weak-pass': 'The exam server gives Exam keys only when the Teacher passphrase is at least 12 characters long (Settings tab of the exam Sheet).',
+      'offline': 'The exam server cannot be reached.',
+      'bad-pass': 'The exam server did not accept the Teacher passphrase (was it changed?).',
+      'locked': 'The exam server is locked after too many wrong passphrases; wait 10 minutes.',
+      'wrong-kept': 'The Exam key given for <b>' + x + '</b> does not open it.',
+      'open': 'The paper of <b>' + x + '</b> could not be opened (' + esc(P.OPEN_ERR[k.detail] || k.detail || 'error') + ').'
+    }[k.why] || 'The exam server said: ' + esc(k.why) + '.';
+    var v = $('#pview'), f = el('form', 'panel');
+    f.innerHTML = '<h2 style="margin:0 0 8px; font-size:19px">Exam key needed: ' + x + '</h2><p style="margin:0 0 10px">' + why +
+      ' Type its Exam key (64 letters and digits, printed when the exam was built).</p>' +
+      '<div class="row"><label>Exam key<input type="password" class="k" size="40" autocomplete="off" spellcheck="false"></label><button type="submit">Open</button></div>' +
+      '<p class="err" hidden></p><p class="fine" style="margin:10px 0 0">To have the server give it next time, add a row to the Settings tab of the exam Sheet: <b>Exam key ' + x +
+      '</b> in the first column, the key in the second.</p>';
+    f.addEventListener('submit', function (e) {
+      e.preventDefault();
+      var key = f.querySelector('.k').value.trim().toLowerCase(), er = f.querySelector('.err');
+      er.hidden = true;
+      if (!/^[0-9a-f]{64}$/.test(key)) { er.textContent = 'The Exam key is 64 letters (a to f) and digits.'; er.hidden = false; return; }
+      openE(it.exam, key).then(function (E) {
+        Q.keys[it.exam] = key; saveKeys();
+        if (mine === Q.busy) drawExam(it, E);
+      }, function (e2) { er.textContent = P.OPEN_ERR[e2 && e2.message] || 'The exam could not be opened.'; er.hidden = false; });
+    });
+    v.innerHTML = ''; v.appendChild(f);
+    reveal(true);
+    f.querySelector('.k').focus();
+  }
+  function drawExam(it, E) {
+    var v = $('#pview');
+    if (E.versions.indexOf(it.ver) < 0) it.ver = E.versions[0];
+    v.innerHTML = '';
+    var head = bar(v), chips = el('span', 'chips');
+    chips.appendChild(el('span', 'fine', 'Version'));
+    E.versions.forEach(function (x) {
+      var b = el('button', 'alt' + (x === it.ver ? ' on' : ''), esc(x)); b.type = 'button';
+      b.addEventListener('click', function () { it.ver = x; drawExam(it, E); });
+      chips.appendChild(b);
+    });
+    head.insertBefore(chips, head.firstChild);
+    var page = it.from.filter(function (x) { return x.page; }).length;
+    v.appendChild(el('p', 'meta noprint', linkedFrom(it) + (data && data.exam === it.exam ? ' &middot; <span class="badge b-info">in the Settings tab now</span>' : '') +
+      (page && data && data.exam && data.exam !== it.exam ? '<br>The exam page opens the exam in the Settings tab, which is now <b>' + esc(data.exam) + '</b>.' : '')));
+    v.appendChild(P.examPaper(E, it.ver, null));
+    reveal(true);
+  }
+
+  // ---------- any link
+  $('#lkform').addEventListener('submit', function (e) {
+    e.preventDefault();
+    var t = $('#lk').value.trim(), er = $('#lkerr');
+    var fail = function (html) { er.innerHTML = html; er.hidden = false; };
+    er.hidden = true;
+    if (!t) return;
+    var u = null;
+    try { u = new URL(/^[a-z][a-z0-9+.-]*:/i.test(t) ? t : /^[\w-]+(\.[\w-]+)+\//.test(t) ? 'https://' + t : t, P.ROOT); } catch (x) {}
+    var path = u && sitePath(u);
+    if (path == null) return fail('That is not a link to a page of this site (' + SITE_HOST + ').');
+    readAll(false).then(function () {
+      var k = classify(u), m = /^#passage-(\d+)$/.exec(u.hash), c;
+      if (k && k.kind === 'quiz') return openItem(quizItem(k.path), m ? [m[1]] : null);
+      if (k && k.kind === 'exam') {
+        var names = k.exam ? [k.exam] : examsFor(k.cls, t);
+        if (!names.length) return openItem(examItem(''), null);
+        return openItem(examItem(names[0]), null);
+      }
+      if ((c = /^([^\/]+)\/(index\.html)?$/.exec(path)) && Q.classes.some(function (x) { return x.folder === c[1] && x.weeks.length; })) {
+        $('#pcls').value = c[1]; drawList(); return;
+      }
+      if (/\.html$/.test(path)) return openItem(quizItem(path), m ? [m[1]] : null);
+      fail('That link is not a quiz page or the exam page.');
+    });
+  });
 
   if (pass) load(false);
 })();

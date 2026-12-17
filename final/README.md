@@ -4,7 +4,7 @@ One page for the whole final exam: reading and listening are sections of the sam
 Students move between them freely and submit once at the end; they then see their score.
 
 - Student page: `https://albertcosmo.github.io/final/` (add `?c=84202` to show and record the class)
-- Teacher page: `https://albertcosmo.github.io/teacher.html` (at the site root, so it can hold other teacher tools later)
+- Teacher page: `https://albertcosmo.github.io/teacher.html` (at the site root, so it can hold other teacher tools later). Its second tab, **Quizzes and exams**, shows every quiz and exam linked from the class pages with its content and answer key (see below)
 - Preview page: `https://albertcosmo.github.io/preview.html` (linked from the teacher page): any quiz or exam with the answers, and any student's answers (see below)
 
 What a student does:
@@ -22,8 +22,22 @@ What you can do on the teacher page, for each student: **Pause**, **Resume**, **
 ## Previewing quizzes and exams (`preview.html`)
 
 - **Weekly quizzes**: every quiz page of the class folders (`reading-quiz-*`, `listening-quiz-*`, `reading-test-*`; new ones are found by themselves) with the correct answers and the explanations. Type a student number to see that student's submitted answers, marked: for one quiz, or all their quizzes at once. The answers come from the quiz records (`89154/exam-reports.gs`), which must be the version with the lookup (from 9 December on).
-- **Final and mock exams**: sign in with the Teacher passphrase. **Students** lists every student of the exam (rows taken out by **Reset** included); click one to see their paper with their answers, marked (an exam not submitted yet is marked on the page from the answers saved so far). **Paper and answers** shows each version with the correct answers and explanations, and plays the recordings. An earlier exam (not the one in Settings) needs its Exam key to show the paper; without it, the answers and marks are listed by question number.
+- **Final and mock exams**: sign in with the Teacher passphrase. **Students** lists every student of the exam (rows taken out by **Reset** included); click one to see their paper with their answers, marked (an exam not submitted yet is marked on the page from the answers saved so far). **Paper and answers** shows each version with the correct answers and explanations, and plays the recordings. An earlier exam (not the one in Settings) shows its paper if the server kept its key (see the next section); otherwise type its Exam key, and without it the answers and marks are listed by question number.
 - Because it shows answers, the server gives them only when the Teacher passphrase is **at least 12 characters** long. The Exam key alone (the second box on the sign-in screen) opens a paper with its answers, without the students.
+
+## Quizzes and exams on the teacher page
+
+Sign in on the teacher page and open the tab **Quizzes and exams: content and keys** (or go to `teacher.html#papers`).
+
+- **The list** (left): every quiz page and every exam linked from the class pages (84202, 44201, 19203, 89154, advanced, intermediate, sophomore-english, and any new five-digit class folder), by class and week, as the class pages show them. The class pages are read each time the tab opens (**Read again** reads them again), so a quiz linked next week shows up by itself. A link to only some passages of a test (for example `reading-test-10.html#passage-1` in 84202, Week 11) says so, and opens those passages; **Show all passages** shows the rest. Quiz pages and exams on the site that no class page links are listed at the end.
+- **The paper** (right): the passages, recordings and questions with the correct answers and the explanations, as on the preview page. **Open all passages**, **Print** (prints the paper only).
+- **Any link**: paste a link from a class page (a quiz, `final/?c=44201`, a class page) into the box at the top.
+- **Exams.** The exam page (`final/`) gives whatever exam is in Settings, so the link of a class is shown as the exam folder with the class in its name (`mock-44201`, `final-19203`; "mock" or "final" as the link's text says), or as the exam in Settings if there is none. An exam paper is encrypted; the page opens it with its Exam key, which the server gives for the exam in Settings and for any exam with an **Exam key &lt;exam&gt;** row in the Settings tab (below). For any other exam, the page asks for the key once (it is kept until the browser tab is closed).
+- **Exam keys of earlier exams.** The server writes the key of the exam in Settings to a row **Exam key &lt;exam&gt;** of the Settings tab by itself (when the teacher page is open), so that after Settings moves on to the next exam the earlier one can still be shown here and on the preview page. A key from before this was added can be put in by hand: a new row with `Exam key mock-44201` in the first column and the key in the second. These rows are as private as the Exam key itself.
+- Like the preview page, the server gives Exam keys only when the Teacher passphrase is **at least 12 characters** long. Students' answers are on the preview page (linked at the top of the tab).
+- The paper viewer (reading quiz pages, opening exams, drawing the questions with the answers) is shared with the preview page: `../assets/papers.js` and `../assets/papers.css`.
+
+This needs the version of `final-exam.gs` from 17 December (the `key` request and the kept keys). With an older server, the tab still works, but asks for the key of every exam except the one in Settings.
 
 ## Exam attendance in the Roll Call app (`rollcall/`)
 
@@ -64,6 +78,7 @@ Updating the script later (for example after a change to `final-exam.gs`): paste
 | PIN | The PIN students type. Set it with **New PIN** on the teacher page. Blank = closed: nobody can start or move computers; students already in the exam carry on. |
 | Exam | Which exam: a folder name under `final/exams/` (the demo is `demo`). |
 | Exam key | The key printed when the exam was built. Keep it private. |
+| Exam key &lt;exam&gt; | (Rows added by the server, or by hand.) The key of an earlier exam, e.g. `Exam key mock-44201`, so that the teacher pages can still show its paper and answers. Keep them private. |
 | Minutes | Exam length. Blank = the length in the exam itself (30 in the demo). Changing it changes everyone's time. |
 | Departures allowed | Leaving the page this many times submits automatically. Default 3. 0 = record only. |
 | Versions | Which versions to hand out, e.g. `A,B`. Blank = all. |
@@ -159,7 +174,7 @@ Typed answers are compared without regard to capitals, accents, punctuation, ext
 
 ## How it works, and what it protects
 
-- `index.html` and `exam.js`: the student page. `../teacher.html`: the teacher page. `../preview.html`: the preview page. `config.js`: the server address. `final-exam.gs`: the server (Apps Script). `tools/build.mjs`: builds an exam. `exams/<name>/`: the built exams.
+- `index.html` and `exam.js`: the student page. `../teacher.html`: the teacher page. `../preview.html`: the preview page. `../assets/papers.js`: the paper viewer both use. `config.js`: the server address. `final-exam.gs`: the server (Apps Script). `tools/build.mjs`: builds an exam. `exams/<name>/`: the built exams.
 - The clock and the answers live on the server, which is what makes pausing and moving computers possible.
 - The papers are encrypted (AES-256-GCM). The server gives a student the key to their own version only, after the PIN. Before the PIN, nobody can read the questions, even from the website's files.
 - The correct answers never reach the students' computers: the server marks the exam. The answer file on the website holds only keyed hashes of the answers, useless without the Exam key.
@@ -175,6 +190,7 @@ The server runs on stand-ins for the Google services, so everything can be teste
 node final/tools/test/api.mjs          # the server: marking, PIN, pause and move, time, reopen, reset, roster
 node final/tools/test/e2e.mjs          # the pages in Chromium (needs Playwright): the whole flow above
 node final/tools/test/preview.mjs      # the preview page in Chromium: every quiz page, students' answers, exam papers
+node final/tools/test/teacher-papers.mjs   # the teacher page's Quizzes and exams tab in Chromium: the linked quizzes and exams, keys
 node final/tools/test/rollcall.mjs     # Roll Call's Final exam link in Chromium: matching, marking present, the report and CSV
 ```
 

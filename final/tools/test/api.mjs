@@ -215,7 +215,7 @@ test('final exam server', async (t) => {
     assert.deepEqual(b.answers, {});
   });
 
-  await t.test('review (preview page): answers and marks, reset rows, the key only for the exam in Settings', () => {
+  await t.test('review (preview page): answers and marks, reset rows, the key of the exam in Settings', () => {
     const r = T('review');
     assert.equal(r.ok, true, JSON.stringify(r).slice(0, 200));
     assert.equal(r.exam, 'demo');
@@ -236,7 +236,7 @@ test('final exam server', async (t) => {
     const mine = r.attempts.filter((x) => x.id === '410000012');
     assert.deepEqual(mine.map((x) => x.status).sort(), ['in progress', 'reset']);
     assert.match(mine.find((x) => x.status === 'reset').reset, /\d/);
-    // Another exam named in the request: its rows, but never a key (the server holds only the current one).
+    // Another exam named in the request: its rows, but no key (the server has none for it).
     const other = T('review', { exam: 'no-such-exam' });
     assert.equal(other.ok, true);
     assert.equal(other.key, '');
@@ -317,6 +317,43 @@ test('final exam server', async (t) => {
     gas.setSetting('Exam', 'demo');
     gas.setSetting('Exam key', KEY_DEMO);
     T('check', { op: 'op00000013' });
+  });
+
+  await t.test('Exam keys of earlier exams: kept in Settings by the server, given to the teacher pages', () => {
+    const kept = (exam) => gas.sheet('Settings').records().filter((r) => String(r.Setting).toLowerCase() === 'exam key ' + exam);
+    // Each exam the teacher page showed in Settings (demo, then typetest above) has its key kept in a row, once.
+    assert.deepEqual(kept('demo').map((r) => r.Value), [KEY_DEMO]);
+    assert.deepEqual(kept('typetest').map((r) => r.Value), [KEY_TYPES]);
+    T('list'); T('check', { op: 'op00000020' });
+    assert.equal(kept('demo').length, 1, 'not written twice');
+    // "key" (teacher page, Quizzes and exams): the exam in Settings, an earlier one, one with no key.
+    let k = T('key');
+    assert.equal(k.ok, true);
+    assert.equal(k.exam, 'demo');
+    assert.equal(k.key, KEY_DEMO);
+    k = T('key', { exam: 'typetest' });
+    assert.equal(k.key, KEY_TYPES);
+    assert.equal(k.current, 'demo');
+    assert.equal(T('key', { exam: 'no-such-exam' }).key, '');
+    // "review" (preview page) gives the kept key too, and lists the kept exams.
+    const r = T('review', { exam: 'typetest' });
+    assert.equal(r.key, KEY_TYPES);
+    assert.ok(r.exams.some((e) => e.exam === 'typetest'));
+    // Rows typed by the teacher: "Exam key: <exam>" or "Exam key (<exam>)", any letter case; a bad key is ignored.
+    gas.sheet('Settings').appendRow(['Exam Key: Mock-1', 'A'.repeat(64), '']);
+    gas.sheet('Settings').appendRow(['Exam key (mock-2)', 'not a key', '']);
+    gas.cache.delete('settings');
+    assert.equal(T('key', { exam: 'mock-1' }).key, 'a'.repeat(64));
+    assert.equal(T('key', { exam: 'mock-2' }).key, '');
+    // A wrong key in the row of the exam in Settings: the "Exam key" setting wins, and the row is put right.
+    gas.setSetting('Exam key demo', 'b'.repeat(64));
+    assert.equal(T('key', { exam: 'demo' }).key, KEY_DEMO);
+    T('list');
+    assert.deepEqual(kept('demo').map((r) => r.Value), [KEY_DEMO]);
+    // Like "review", it gives keys only with a long passphrase.
+    gas.setSetting('Teacher passphrase', 'shortpass');
+    assert.equal(gas.post({ a: 'teacher', pass: 'shortpass', do: 'key', exam: 'demo' }).error, 'weak-pass');
+    gas.setSetting('Teacher passphrase', PASS);
   });
 
   await t.test('time up: late answers are refused, and the server submits', () => {
