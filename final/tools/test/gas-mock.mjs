@@ -50,6 +50,8 @@ export function loadGas(file, { fetch } = {}) {
     setFrozenRows() { return this; }
     setColumnWidth() { return this; }
     hideColumns(c, n) { this.hidden.push([c, n]); return this; }
+    getMaxColumns() { return Math.max(26, ...this.rows.map((r) => (r ? r.length : 0)), this.extraCols || 0); }
+    insertColumnsAfter(after, n) { this.extraCols = Math.max(this.getMaxColumns(), after) + n; return this; }
     // For the tests: the sheet as objects keyed by the header row.
     records() {
       const head = this.rows[0] || [];

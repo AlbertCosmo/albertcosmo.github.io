@@ -111,6 +111,22 @@
   .chips button.alt.on{background:var(--accent); color:var(--card)}
   .pempty{padding:40px 10px; text-align:center; color:var(--faint)}
   @media (max-width:900px){ .pgrid{grid-template-columns:1fr} .pside{position:static; max-height:none} }
+  #analysis h2{font-size:19px; margin:26px 0 8px}
+  #analysis label.tick{flex-direction:row; display:flex; gap:7px; align-items:center; align-self:center; font-weight:500}
+  #analysis label.tick input{width:auto; margin:0}
+  .ascroll{overflow-x:auto}
+  table.an{font-size:14px}
+  table.an th, table.an td{padding:6px 8px; vertical-align:top}
+  table.an th{cursor:help}
+  table.an td.lo{color:var(--bad); font-weight:700}
+  table.an td.hi{color:var(--ok); font-weight:700}
+  table.an td.pt{min-width:180px}
+  table.an td.dist{font-size:13px; min-width:200px}
+  table.an td.dist span{display:inline-block; margin:0 8px 2px 0; white-space:nowrap}
+  table.an td.dist span.ok{color:var(--ok); font-weight:700}
+  table.an details{margin-top:4px; font-size:13px}
+  .paras div{display:grid; grid-template-columns:36px 1fr 150px; gap:8px; align-items:center; margin:2px 0}
+  .paras i{display:block; height:9px; border-radius:3px; background:var(--accent); opacity:.7}
   @media print{
     #login, .tabs, #control, #papers > h1, #papers > .sub, .pside, .noprint{display:none!important}
     body{background:#fff; color:#000} .wrap{max-width:none; padding:0} .pgrid{display:block; margin:0}
@@ -134,6 +150,7 @@
     <nav class="tabs" role="tablist">
       <button type="button" class="alt on" data-tab="control">Final exam control</button>
       <button type="button" class="alt" data-tab="papers">Quizzes and exams: content and keys</button>
+      <button type="button" class="alt" data-tab="analysis">Exam analysis</button>
     </nav>
     <div id="control">
     <h1 id="title">Final exam</h1>
@@ -202,11 +219,31 @@
         <div class="pview" id="pview"><p class="pempty">Choose a quiz or an exam on the left.</p></div>
       </div>
     </div>
+
+    <div id="analysis" hidden>
+      <h1>Exam analysis</h1>
+      <p class="sub">Which questions and passages were hard or easy, and how students worked: time on each question and passage, the order of answers,
+        changes, highlights and highlighted words, scrolling, and the use of the recordings. It uses the marks and answers of the exam, and the activity
+        record of the exam page (from 18 December; students agree to it before they start). Downloads are CSV files for Excel, R or SPSS.</p>
+      <div class="panel row noprint">
+        <label>Exam <select id="aexam"></select></label>
+        <label>Version <select id="aver"><option value="">All versions</option></select></label>
+        <button type="button" id="aload">Read again</button>
+        <label class="fine tick"><input type="checkbox" id="anon"> Downloads without names (students as S001, S002&hellip;)</label>
+        <span style="flex-basis:100%"></span>
+        <button type="button" class="alt" data-csv="rows">Download: one row per student and question</button>
+        <button type="button" class="alt" data-csv="events">Download: events</button>
+        <button type="button" class="alt" data-csv="paras">Download: time on each paragraph</button>
+      </div>
+      <p class="upd" id="astat"></p>
+      <div id="aout" class="ascroll"></div>
+    </div>
   </section>
 </div>
 
 <script src="final/config.js?v=20261215"></script>
 <script src="assets/papers.js?v=20261217"></script>
+<script src="assets/exam-analysis.js?v=20261218"></script>
 <script>
 (function () {
   'use strict';
@@ -284,7 +321,7 @@
   function show(r) {
     data = r; fetchedAt = performance.now();
     $('#login').hidden = true; $('#main').hidden = false;
-    if (!tabbed) { tabbed = true; tab(location.hash === '#papers' ? 'papers' : 'control'); }
+    if (!tabbed) { tabbed = true; tab(location.hash === '#papers' ? 'papers' : location.hash === '#analysis' ? 'analysis' : 'control'); }
     $('#title').textContent = r.title || 'Final exam';
     $('#sub').innerHTML = 'Exam <b>' + esc(r.exam || '(none)') + '</b>' + (r.build ? ' &middot; build ' + esc(r.build) : '') +
       ' &middot; <a href="final/" target="_blank" rel="noopener">student page</a>' +
@@ -436,10 +473,65 @@
     all('.tabs button').forEach(function (b) { b.classList.toggle('on', b.dataset.tab === name); });
     $('#control').hidden = name !== 'control';
     $('#papers').hidden = name !== 'papers';
-    if (history.replaceState) history.replaceState(null, '', name === 'papers' ? '#papers' : location.pathname + location.search);
+    $('#analysis').hidden = name !== 'analysis';
+    if (history.replaceState) history.replaceState(null, '', name === 'control' ? location.pathname + location.search : '#' + name);
     if (name === 'papers') readAll(false);
+    if (name === 'analysis') analysis(false);
   }
   all('.tabs button').forEach(function (b) { b.addEventListener('click', function () { tab(b.dataset.tab); }); });
+
+  // ---------- exam analysis (assets/exam-analysis.js): the "review" request with the activity records
+  var AN = { exam: '', model: null, busy: 0 };
+  function analysis(again) {
+    var X = window.ExamAnalysis;
+    if (!X) { $('#astat').textContent = 'The analysis script could not be loaded. Reload the page.'; return; }
+    if (AN.model && !again) return;
+    var exam = $('#aexam').value || AN.exam || (data && data.exam) || '', mine = ++AN.busy;
+    $('#astat').textContent = 'Reading the answers and activity records of ' + (exam || 'the exam') + '\u2026';
+    call({ a: 'teacher', pass: pass, do: 'review', exam: exam, act: 1 }).then(function (r) {
+      if (mine !== AN.busy) return;
+      if (!r.ok) {
+        $('#astat').textContent = { 'weak-pass': 'The exam server gives this only when the Teacher passphrase is at least 12 characters long (Settings tab of the exam Sheet).',
+          'bad-pass': 'The exam server did not accept the Teacher passphrase (was it changed?). Reload the page.',
+          'locked': 'The exam server is locked after too many wrong passphrases; wait 10 minutes.' }[r.error] || 'The exam server said: ' + (r.detail || r.error);
+        return;
+      }
+      AN.exam = r.exam;
+      var sel = $('#aexam');
+      sel.innerHTML = (r.exams || []).map(function (x) { return '<option value="' + esc(x.exam) + '">' + esc(x.exam) + (x.exam === r.current ? ' (in Settings)' : '') + ' \u00b7 ' + x.rows + ' rows</option>'; }).join('');
+      sel.value = r.exam;
+      var list = (r.attempts || []).map(function (a) { a.exam = r.exam; return a; });
+      AN.model = X.compute(list);
+      var vers = list.map(function (a) { return a.ver; }).filter(function (v, i, a2) { return v && a2.indexOf(v) === i; }).sort();
+      var vs = $('#aver'), was = vs.value;
+      vs.innerHTML = '<option value="">All versions</option>' + vers.map(function (v) { return '<option>' + esc(v) + '</option>'; }).join('');
+      vs.value = vers.indexOf(was) > -1 ? was : '';
+      var acts = list.filter(function (a) { return a.act; }).length;
+      $('#astat').innerHTML = esc(r.exam) + ': ' + list.length + ' rows, ' + acts + ' with an activity record. Read at ' + tpe(Date.now()) + '.' +
+        (r.acts ? '' : ' <b>The exam server is older and sends no activity records: update final-exam.gs (see the README).</b>');
+      drawAnalysis();
+    }, function () { if (mine === AN.busy) $('#astat').textContent = 'Cannot reach the exam server. Press Read again.'; });
+  }
+  function drawAnalysis() { if (AN.model) $('#aout').innerHTML = window.ExamAnalysis.render(AN.model, $('#aver').value); }
+  $('#aexam').addEventListener('change', function () { AN.model = null; analysis(true); });
+  $('#aver').addEventListener('change', drawAnalysis);
+  $('#aload').addEventListener('click', function () { analysis(true); });
+  all('#analysis [data-csv]').forEach(function (b) {
+    b.addEventListener('click', function () {
+      if (!AN.model) return;
+      var ver = $('#aver').value, rows = AN.model[b.dataset.csv].filter(function (r) { return !ver || r.ver === ver; });
+      if ($('#anon').checked) {
+        var codes = {}, n = 0;
+        AN.model.students.forEach(function (s) { if (!codes[s.id]) codes[s.id] = 'S' + ('00' + (++n)).slice(-3); });
+        rows = rows.map(function (r) { var o = {}; Object.keys(r).forEach(function (k) { o[k] = k === 'name' ? '' : k === 'id' ? codes[r.id] || '' : r[k]; }); return o; });
+      }
+      var name = { rows: 'questions', events: 'events', paras: 'paragraphs' }[b.dataset.csv];
+      var blob = new Blob([window.ExamAnalysis.csv(rows)], { type: 'text/csv;charset=utf-8' }), u = URL.createObjectURL(blob), a = document.createElement('a');
+      a.href = u; a.download = AN.exam + (ver ? '-' + ver : '') + '-' + name + '.csv';
+      document.body.appendChild(a); a.click();
+      setTimeout(function () { URL.revokeObjectURL(u); a.remove(); }, 1000);
+    });
+  });
 
   // ---------- links
   // The path of a link on this site ('84202/reading-quiz-14.html', 'final/'), or null. A link to the live site counts

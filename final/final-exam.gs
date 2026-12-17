@@ -56,6 +56,9 @@ var NCOLS = HEADERS.length;          // 27
 var CTRL_FROM = 6, CTRL_N = 16;      // Status .. Paused at: written by start, pause, resume, submit (with the lock)
 var PROG_FROM = 22, PROG_N = 6;      // Answered .. Seq: written by the student's own computer
 var HIDDEN = [[17, 5], [27, 1]];     // internal columns, hidden in the Sheet
+// The activity record of the exam page (activity.js): one JSON record for each computer the student used. It is kept
+// after the other columns, and read only for the teacher's analysis, so that the frequent reads stay small.
+var ACT_COL = 28, ACT_HEAD = 'Activity', ACT_MAX = 49000;
 
 var RUN = 'in progress', PAUSED = 'paused', DONE = 'submitted';
 var LATE_MS = 90000;                 // after the time is up, answers are taken for this long (slow networks)
@@ -76,7 +79,7 @@ function doGet(e) {
 // Run this once from the editor: it makes the tabs and asks for the permissions the script needs.
 function setup() {
   var ss = SpreadsheetApp.getActiveSpreadsheet();
-  settingsSheet(ss); rosterSheet(ss); attemptsSheet(ss);
+  settingsSheet(ss); rosterSheet(ss); actHeader(attemptsSheet(ss));
   secret();
   try { UrlFetchApp.fetch(DEFAULT_SITE + 'demo/key.json', { muteHttpExceptions: true }); } catch (err) {}
   CacheService.getScriptCache().removeAll(['settings', 'roster']);
@@ -195,7 +198,7 @@ function begin(q) {
       a.ver = pickVersion(sh, st.exam, who.cls, vers);
       a.status = RUN; a.started = new Date(now); a.since = now; a.device = dev; a.pcs = 1;
       a.allowed = minutesOf(st, ex);
-      a.events = addEvent('', 'started, version ' + a.ver);
+      a.events = addEvent('', 'started, version ' + a.ver + (q.agree ? '; agreed to the data notice' : ''));
       sh.appendRow(fullRow(a));
       a.row = sh.getLastRow();
       CacheService.getScriptCache().put(rowKey(st.exam, id), String(a.row), 21600);
@@ -242,6 +245,7 @@ function sync(q) {
     takeProgress(a, q);
     sh.getRange(a.row, PROG_FROM, 1, PROG_N).setValues([progValues(a)]);
   }
+  if (q.act) keepAct(sh, a.row, dev, q.act);
   // Last seen, for the teacher page. k: the page knew it was paused when it sent this, so it had nothing more to save.
   CacheService.getScriptCache().put(seenKey(st.exam, id),
     JSON.stringify({ t: now, d: dev, k: q.pz && a.status === PAUSED ? 1 : 0 }), 21600);
@@ -270,6 +274,7 @@ function submit(q) {
     finish(a, st, ex, cleanText(q.why, 60) || 'by the student');
     writeCtrl(sh, a);
     sh.getRange(a.row, PROG_FROM, 1, PROG_N).setValues([progValues(a)]);
+    if (q.act && !late) keepAct(sh, a.row, dev, q.act);
     return ok(doneState(a, q.tok));
   } finally { lock.releaseLock(); }
 }
@@ -286,6 +291,45 @@ function lateFinish(sh, st, ex, id) {
     }
     return a;
   } finally { lock.releaseLock(); }
+}
+
+// The activity record of one computer, kept with those of the student's other computers (after a move).
+// It never stops a save: a record that is too long, or any problem, leaves the cell as it was.
+function keepAct(sh, row, dev, act) {
+  try {
+    if (!act || typeof act !== 'object' || Array.isArray(act)) return;
+    var mine = JSON.stringify(act);
+    if (mine.length > ACT_MAX - 200) return;
+    actHeader(sh);
+    var r = sh.getRange(row, ACT_COL), all = {};
+    try { all = JSON.parse(String(r.getValues()[0][0] || '{}')) || {}; } catch (err) { all = {}; }
+    if (typeof all !== 'object' || Array.isArray(all)) all = {};
+    all[dev] = act;
+    act.at = Date.now();
+    // Too long with the other computers' records: leave out the oldest of them.
+    var text = JSON.stringify(all);
+    while (text.length > ACT_MAX && Object.keys(all).length > 1) {
+      var old = Object.keys(all).filter(function (k) { return k !== dev; })
+        .sort(function (x, y) { return (all[x].at || 0) - (all[y].at || 0); })[0];
+      delete all[old];
+      text = JSON.stringify(all);
+    }
+    if (text.length > ACT_MAX) return;
+    r.setValues([[text]]);
+  } catch (err) {}
+}
+function actHeader(sh) {
+  var cache = CacheService.getScriptCache();
+  if (cache.get('acthead')) return;
+  try {
+    if (sh.getMaxColumns() < ACT_COL) sh.insertColumnsAfter(sh.getMaxColumns(), ACT_COL - sh.getMaxColumns());
+    var h = sh.getRange(1, ACT_COL);
+    if (String(h.getValues()[0][0]) !== ACT_HEAD) {
+      h.setValues([[ACT_HEAD]]).setFontWeight('bold');
+      sh.hideColumns(ACT_COL, 1);
+    }
+    cache.put('acthead', '1', 21600);
+  } catch (err) {}
 }
 
 function takeProgress(a, q) {
@@ -563,9 +607,10 @@ var REVIEW_MIN_PASS = 12;
 function tReview(q, st) {
   if (st.pass.length < REVIEW_MIN_PASS) return fail('weak-pass');
   var want = String(q.exam == null ? '' : q.exam).trim().toLowerCase().slice(0, 60) || st.exam;
-  var sh = attemptsSheet(), names = {}, list = [];
+  var sh = attemptsSheet(), names = {}, list = [], withAct = !!q.act;
   var last = sh.getLastRow();
-  if (last >= 2) sh.getRange(2, 1, last - 1, NCOLS).getValues().forEach(function (r, i) {
+  // With act: the activity records too (column ACT_COL), for the analysis on the teacher page.
+  if (last >= 2) sh.getRange(2, 1, last - 1, withAct ? Math.max(NCOLS, Math.min(ACT_COL, sh.getMaxColumns())) : NCOLS).getValues().forEach(function (r, i) {
     var name = String(r[0]), m = name.match(/^(.*) \(reset ([^)]*)\)$/), base = m ? m[1] : name;
     if (!base) return;
     names[base] = (names[base] || 0) + 1;
@@ -575,13 +620,14 @@ function tReview(q, st) {
       id: a.id, name: a.name, cls: a.cls, ver: a.ver, status: m ? 'reset' : a.status, reset: m ? m[2] : '',
       score: num(a.score), outOf: num(a.outOf), secs: a.secs, results: a.results, answers: answersOf(a),
       answered: a.answered, deps: a.deps, depLog: a.depLog, events: a.events, pcs: a.pcs, used: num(a.used), allowed: num(a.allowed),
-      started: a.started instanceof Date ? a.started.getTime() : null, submitted: a.submitted instanceof Date ? a.submitted.getTime() : null
+      started: a.started instanceof Date ? a.started.getTime() : null, submitted: a.submitted instanceof Date ? a.submitted.getTime() : null,
+      act: withAct ? actOf(r[ACT_COL - 1]) : undefined
     });
   });
   if (st.exam && !names[st.exam]) names[st.exam] = 0;
   Object.keys(st.keys || {}).forEach(function (n) { if (!names[n]) names[n] = 0; });
   return ok({
-    exam: want, current: st.exam, key: keyOf(st, want),
+    exam: want, current: st.exam, key: keyOf(st, want), acts: withAct ? 1 : undefined,
     exams: Object.keys(names).sort().map(function (n) { return { exam: n, rows: names[n] }; }), attempts: list
   });
 }
@@ -684,6 +730,7 @@ function versionsOf(st, ex) {
   if (!st.versions.length) return all;
   return st.versions.filter(function (v) { return all.indexOf(v) > -1; });
 }
+function actOf(v) { try { var o = v ? JSON.parse(String(v)) : null; return o && typeof o === 'object' ? o : null; } catch (err) { return null; } }
 function answersOf(a) { try { return a.answers ? JSON.parse(a.answers) : {}; } catch (err) { return {}; } }
 
 function addEvent(log, text) {

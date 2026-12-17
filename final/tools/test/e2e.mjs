@@ -5,7 +5,7 @@
  */
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
-import { mkdirSync } from 'node:fs';
+import { mkdirSync, readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { FINAL, ROOT, KEY_DEMO, KEY_TYPES, KEY_SEQ, tempDir, build, typesSource, seqSource, makeGas, answerSheet, score } from './util.mjs';
 import { startServers } from './servers.mjs';
@@ -93,7 +93,8 @@ async function answer(page, sheet, which) {
   return given;
 }
 async function tabCounts(page) { return page.$$eval('.xtab .cnt', (els) => els.map((e) => e.textContent)); }
-async function waitSaved(page) { await page.waitForFunction(() => document.querySelector('#xsave').textContent === 'All answers saved', null, { timeout: 15000 }); }
+// The line under the clock is redrawn 4 times a second: wait for one redraw, so that it shows the latest answers.
+async function waitSaved(page) { await page.waitForTimeout(400); await page.waitForFunction(() => document.querySelector('#xsave').textContent === 'All answers saved', null, { timeout: 15000 }); }
 async function veil(page, re, timeout = 15000) {
   await page.waitForFunction((src) => { const v = document.querySelector('.veil h2'); return v && new RegExp(src).test(v.textContent); }, re.source, { timeout });
 }
@@ -134,6 +135,11 @@ try {
     await amy1.waitForSelector('#c-go');
     assert.match(await amy1.textContent('#card'), /Amy Chen/);
     assert.match(await amy1.textContent('#card'), /30 minutes, in 2 sections \(Reading, Listening\)/);
+    // The data notice: the exam cannot start before the box is ticked.
+    assert.match(await amy1.textContent('#card .rules'), /activity in the exam is recorded.*may study this data later/);
+    assert.equal(await amy1.isDisabled('#c-go'), true);
+    await amy1.check('#c-ok');
+    assert.equal(await amy1.isDisabled('#c-go'), false);
     await shot(amy1, '03-student-confirm');
     await amy1.click('#c-go');
     await amy1.waitForSelector('#exam:not([hidden])');
@@ -148,6 +154,27 @@ try {
     for (let i = 1; i <= 10; i++) which[i] = i === 1 ? 'wrong' : 'right';
     Object.assign(given1, await answer(amy1, SHEET[ver1], which));
     assert.deepEqual(await tabCounts(amy1), ['10/10', '0/10']);
+    // Highlight two phrases of the passage, then remove the second by clicking it (for the activity record).
+    for (const [para, from, len] of [[0, 0, 12], [1, 4, 10]]) {
+      await amy1.evaluate(([i, a, n]) => {
+        const ps = [...document.querySelectorAll('.xsec[data-i="0"] article.text p')].filter((p) => p.textContent.trim().length > 40);
+        const w = document.createTreeWalker(ps[i], NodeFilter.SHOW_TEXT); let t = w.nextNode(); while (t && t.data.trim().length < a + n) t = w.nextNode();
+        const r = document.createRange(); r.setStart(t, a); r.setEnd(t, a + n);
+        const s = getSelection(); s.removeAllRanges(); s.addRange(r);
+      }, [para, from, len]);
+      await amy1.click('.xsec[data-i="0"] .hlb');
+    }
+    assert.equal(await amy1.locator('.xsec[data-i="0"] mark.hl').count() >= 2, true);
+    const second = await amy1.locator('.xsec[data-i="0"] mark.hl').last().textContent();
+    await amy1.locator('.xsec[data-i="0"] mark.hl').last().click();
+    assert.equal(await amy1.locator('.xsec[data-i="0"] mark.hl').filter({ hasText: second }).count(), 0);
+    // From the start of the passage to the end and back (the scroll path of the activity record: a row each second).
+    await amy1.$eval('.xsec[data-i="0"] article.text p', (p) => p.scrollIntoView({ block: 'start' }));
+    await amy1.waitForTimeout(1600);
+    await amy1.$eval('.xsec[data-i="0"] article.text p:last-of-type', (p) => p.scrollIntoView({ block: 'end' }));
+    await amy1.waitForTimeout(1600);
+    await amy1.$eval('.xsec[data-i="0"] article.text p', (p) => p.scrollIntoView({ block: 'start' }));
+    await amy1.waitForTimeout(2600);
     await shot(amy1, '04-reading');
     await amy1.click('.xsec[data-i="0"] .secnav .btn:not(.alt)');
     await amy1.waitForSelector('.xsec[data-i="1"]:not([hidden])');
@@ -221,13 +248,32 @@ try {
     const r = row('410000001');
     assert.equal(r.Status, 'submitted');
     assert.equal(r.Score, 18);
-    assert.match(r.Events, /started.*paused by the teacher.*moved to computer 2.*resumed by the teacher.*submitted \(by the student\)/);
+    assert.match(r.Events, /started, version [A-D]; agreed to the data notice.*paused by the teacher.*moved to computer 2.*resumed by the teacher.*submitted \(by the student\)/);
+    // The activity record: one for each computer, with the answers, the highlights and the time on the paragraphs.
+    const acts = JSON.parse(r.Activity), recs = Object.values(acts);
+    assert.equal(recs.length, 2, 'a record from each computer');
+    const one = recs.find((x) => x.ev.some((e) => e[1] === 'h')), two = recs.find((x) => x !== one);
+    assert.ok(one && two, 'the first computer has the highlights');
+    assert.ok(one.agreed > 0, 'the time the box was ticked');
+    assert.equal(one.ev.filter((e) => e[1] === 'h').length, 2);
+    assert.equal(one.ev.filter((e) => e[1] === 'u').length, 1);
+    assert.ok(one.q['1'][1] != null && one.q['1'][5] === 1, 'question 1 answered first: ' + JSON.stringify(one.q['1']));
+    assert.equal(one.q['1'][0], '0-0');
+    assert.ok(one.para['0-0'].reduce((s, x) => s + x, 0) > 0, 'time on the paragraphs');
+    const path = one.path['0-0'].map((x) => x[1]);
+    const down = path.lastIndexOf(0, path.findIndex((x) => x > 0));
+    assert.ok(down > -1 && path.slice(down + 1).some((x) => x > 0) && path[path.length - 1] === 0, 'down the passage and back up: ' + JSON.stringify(path));
+    assert.ok(one.sec['0'] > 0 && one.pf['0-0'] != null && one.pf['1-0'] != null);
+    assert.ok(one.ev.some((e) => e[1] === 'n' && e[2] === 1), 'the listening tab was shown');
+    assert.ok(['16', '17', '18', '19', '20'].every((k) => two.q[k] && two.q[k][1] != null), 'the second computer: questions 16 to 20');
+    assert.ok(two.env && two.env.vp === '1280x860');
     await teacherRow(tp, '410000001', /Submitted.*18 \/ 20/);
   });
 
   const ben = await newPage('ben');
   await step('reload during the exam: back without the PIN, unsaved answers kept, recorded as leaving', async () => {
     await enter(ben, '410000002', PIN, { cls: '84202' });
+    await ben.check('#c-ok');
     await ben.click('#c-go');
     await ben.waitForSelector('#exam:not([hidden])');
     const v = row('410000002').Version;
@@ -265,6 +311,7 @@ try {
   const cara = await newPage('cara');
   await step('time up: the page submits by itself when the clock reaches zero', async () => {
     await enter(cara, '410000003', PIN, { cls: '89154' });
+    await cara.check('#c-ok');
     await cara.click('#c-go');
     await cara.waitForSelector('#exam:not([hidden])');
     const v = row('410000003').Version;
@@ -287,6 +334,7 @@ try {
     await enter(tess, 't100', PIN, { name: 'Tess Type' });
     await tess.waitForSelector('#c-go');
     assert.match(await tess.textContent('#card'), /Tess Type/);
+    await tess.check('#c-ok');
     await tess.click('#c-go');
     await tess.waitForSelector('#exam:not([hidden])');
     const v = row('T100').Version;
@@ -340,6 +388,7 @@ try {
     const pin = await tp.textContent('#pin');
     const sam = await newPage('sam');
     await enter(sam, '410000009', pin, { cls: '84202' });
+    await sam.check('#c-ok');
     await sam.click('#c-go');
     await sam.waitForSelector('#exam:not([hidden])');
     const titles = () => sam.$$eval('.xtab', (els) => els.map((e) => e.firstChild.textContent.trim() + ' ' + e.title));
@@ -406,6 +455,41 @@ try {
     await sam.waitForSelector('#card.done', { timeout: 15000 });
     assert.match(await sam.textContent('#card .score'), /6 \/ 8/);
     assert.equal(gas.sheet('Attempts').records().filter((r) => String(r['Student no.']) === '410000009').length, 1, 'still one attempt');
+  });
+
+  await step('teacher: exam analysis from the marks and activity records, and the CSV downloads', async () => {
+    await tp.click('.tabs button[data-tab="analysis"]');
+    await tp.waitForSelector('#aout table.an');
+    await tp.selectOption('#aexam', 'demo');
+    await tp.waitForFunction(() => /^demo: \d+ rows, [1-9]\d* with an activity record/.test(document.querySelector('#astat').textContent), null, { timeout: 15000 });
+    const tables = tp.locator('#aout table.an');
+    assert.equal(await tables.count(), 4);
+    assert.ok(await tables.nth(1).locator('tbody tr').count() >= 10, 'a row for each question');
+    const amy = tables.nth(3).locator('tr', { hasText: '410000001' });
+    assert.match(await amy.textContent(), /Amy Chen.*18 \/ 20/);
+    assert.equal((await amy.locator('td').nth(7).textContent()).trim(), '2', 'two highlights');
+    assert.match(await tables.nth(2).textContent(), /Reading/);
+    if (SHOTS) await tp.screenshot({ path: join(SHOTS, '20-analysis.png'), fullPage: true });
+    const csvOf = async (kind) => {
+      const [dl] = await Promise.all([tp.waitForEvent('download'), tp.click(`#analysis [data-csv="${kind}"]`)]);
+      return { name: dl.suggestedFilename(), text: readFileSync(await dl.path(), 'utf8') };
+    };
+    const q = await csvOf('rows');
+    assert.equal(q.name, 'demo-questions.csv');
+    assert.match(q.text, /^\ufeffexam,id,name,cls,ver,status,score,outOf,item,part,part_title,section,mark,marks,answer,first_s,last_s,changes,order,order_in_part,on_screen_s,time_to_answer_s,from_part_open_s,part_s,part_highlights,rapid\r\n/);
+    const amyRows = q.text.split('\r\n').filter((l) => /^demo,410000001,/.test(l));
+    assert.equal(amyRows.length, 20, 'one row for each question');
+    assert.match(amyRows[0], /^demo,410000001,Amy Chen,84202,[A-D],submitted,18,20,1,0-0,Reading[^,]*,Reading,0,1,/);
+    const ev = await csvOf('events');
+    assert.match(ev.text, /,highlight,0-0,Reading[^,]*,\d+,\d*,/);
+    assert.match(ev.text, /,highlight removed,0-0,/);
+    const pa = await csvOf('paras');
+    assert.match(pa.text, /^\ufeffexam,id,name,ver,part,part_title,paragraph,seconds,highlights\r\n/);
+    // Without names: students become S001, S002...
+    await tp.check('#anon');
+    const an = await csvOf('rows');
+    assert.doesNotMatch(an.text, /Amy Chen|410000001/);
+    assert.match(an.text, /\r\ndemo,S\d{3},,/);
   });
 
   assert.deepEqual(errors, [], 'no errors in the pages');

@@ -1,0 +1,244 @@
+/*
+ * The activity record of the final exam: what a student does during the exam, for the teacher to study later
+ * (which questions and passages are hard or easy, and how students use the highlighter, the passages and the
+ * recordings). The student is told about it, and ticks a box, before the exam starts.
+ *
+ * exam.js calls window.ExamActivity.start(...) when the exam opens, and the methods of the object it returns as
+ * things happen. Every call there is guarded, and every function here catches its own errors: a problem here can
+ * never stop the student answering, saving or submitting. The record is kept on this computer (localStorage) and
+ * sent with the answers about every 45 seconds and with the submission; the server keeps one record per computer.
+ *
+ * The record (times t are whole seconds after t0, the first moment on this computer; to be compact, rows are arrays):
+ *   v 1, dev: this computer, t0: epoch ms, agreed: epoch ms when the student ticked the box (0 if not on this computer),
+ *   env: { ua, scr, vp, dpr, touch, lang }: browser, screen and window sizes,
+ *   parts: { uid: title }: uid is "<tab>-<part>" (in the 19203 exam, one tab for each passage and each recording),
+ *   pf: { uid: t }: when the part was first shown,
+ *   sec: { tab: seconds }: time on each tab while the exam was running and the page in front,
+ *   q: { question: [uid, first answer t, last change t, changes, seconds on screen, order of first answer, answer now] }:
+ *     a change is an answer that takes away or replaces an earlier choice (a second letter added in "choose TWO" is not),
+ *   para: { uid: [seconds on screen of each paragraph] },
+ *   path: { uid: [[t, first paragraph on screen], ...] }: the scroll path, a row each time it changes,
+ *   aud: { uid: [plays, pauses, back 5 s, seeks, seconds heard, ended] },
+ *   run: seconds running, idle: seconds without any input (periods of 60 s or more), n: questions answered,
+ *   ev: events, [t, kind, ...]:
+ *     a answer [t,'a',question,value,seconds left]   h highlight [t,'h',uid,paragraph,words,last question]
+ *     u highlight removed [t,'u',uid,paragraph,words] c highlights cleared [t,'c',uid,how many]
+ *     n tab shown [t,'n',tab]                         r page opened [t,'r',window size]
+ *     p play / x pause / e ended [t,kind,uid,position]  b back 5 s [t,'b',uid,position]
+ *     k seek [t,'k',uid,from,to]                       v volume [t,'v',uid,volume]
+ *     i idle [t,'i',seconds] (t: when it began)
+ *   cut: 1 if the record grew too long and the scroll paths (then the oldest events) were left out.
+ */
+(function () {
+  'use strict';
+  var LIMIT = 24000, IDLE_S = 60, PATH_MAX = 150, EV_MAX = 2000;
+  var BLOCKS = 'p,li,h1,h2,h3,h4,h5,h6,blockquote,dd,dt,tr,figcaption,pre';
+
+  function load(key) { try { return JSON.parse(localStorage.getItem(key) || 'null'); } catch (e) { return null; } }
+  function keep(key, d) { try { localStorage.setItem(key, JSON.stringify(d)); } catch (e) {} }
+  function drop(key) { try { localStorage.removeItem(key); } catch (e) {} }
+  function clip(s, n) { s = String(s == null ? '' : s).replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '\u2026' : s; }
+  function elOf(n) { return n && n.nodeType !== 1 ? n.parentNode : n; }
+  function partOf(n) { n = elOf(n); return n && n.closest ? n.closest('.part') : null; }
+  function uidOf(n) { var p = partOf(n); return p ? p.dataset.uid || '' : ''; }
+  function env() {
+    var o = {};
+    try {
+      o.ua = clip(navigator.userAgent, 200); o.scr = screen.width + 'x' + screen.height; o.vp = innerWidth + 'x' + innerHeight;
+      o.dpr = Math.round((window.devicePixelRatio || 1) * 100) / 100; o.touch = navigator.maxTouchPoints || 0; o.lang = navigator.language || '';
+    } catch (e) {}
+    return o;
+  }
+
+  function start(o) {
+    var D = load(o.key);
+    if (!D || D.v !== 1 || D.dev !== o.dev) {
+      D = { v: 1, dev: o.dev, t0: Date.now(), agreed: 0, env: env(), parts: {}, pf: {}, sec: {}, q: {}, para: {}, path: {}, aud: {},
+            run: 0, idle: 0, n: 0, ev: [] };
+    }
+    if (o.agreed && !D.agreed) D.agreed = o.agreed;
+    var root = o.root, alive = true, cur = -1, lastQ = '', lastInput = Date.now(), idleFrom = null, ticks = 0, volAt = 0;
+    var VIS = {}, nextId = 1, io = null;
+    function T(ms) { return Math.round(((ms || Date.now()) - D.t0) / 1000); }
+    function push(row) { if (D.ev.length < EV_MAX) D.ev.push(row); }
+    function size() { return JSON.stringify(D).length; }
+    function shrink() {
+      if (size() <= LIMIT) return;
+      D.path = {}; D.cut = 1;
+      for (var g = 0; g < 60 && D.ev.length > 20 && size() > LIMIT; g++) D.ev.splice(0, Math.ceil(D.ev.length / 10));
+    }
+    function save() { try { shrink(); keep(o.key, D); } catch (e) {} }
+    function running() { try { return alive && o.running() && document.visibilityState !== 'hidden' && document.hasFocus(); } catch (e) { return false; } }
+
+    // Parts, paragraphs and questions, as exam.js drew them.
+    [].forEach.call(root.querySelectorAll('.part'), function (p) {
+      var uid = p.dataset.uid, sec = p.closest('.xsec'), h1 = sec && sec.querySelector('.sechead h1'), h2 = p.querySelector('.parthead h2');
+      if (!uid) return;
+      D.parts[uid] = clip((h1 ? h1.textContent : '') + (h2 ? ': ' + h2.textContent : ''), 100);
+      [].forEach.call(p.querySelectorAll('article.text'), function (art) {
+        var list = [].filter.call(art.querySelectorAll(BLOCKS), function (b) { return !b.querySelector(BLOCKS) && b.textContent.trim(); });
+        if (!list.length) list = [art];
+        if (!D.para[uid] || D.para[uid].length !== list.length) D.para[uid] = list.map(function () { return 0; });
+        list.forEach(function (b, i) { b.__uid = uid; b.__pi = i; watch(b); });
+      });
+      if (p.querySelector('audio') && !D.aud[uid]) D.aud[uid] = [0, 0, 0, 0, 0, 0];
+    });
+    [].forEach.call(root.querySelectorAll('.q'), function (q) {
+      if (!q.qd) return;
+      q.__k = q.qd.k;
+      if (!D.q[q.__k]) D.q[q.__k] = [uidOf(q), null, null, 0, 0, 0];
+      watch(q);
+    });
+
+    // On screen: at least half of it, or (for a long one) at least 40% of the window's height.
+    function watch(e) {
+      if (!window.IntersectionObserver) return;
+      if (!io) io = new IntersectionObserver(function (list) {
+        try {
+          list.forEach(function (en) {
+            var h = en.rootBounds ? en.rootBounds.height : innerHeight;
+            var on = en.isIntersecting && (en.intersectionRatio >= 0.5 || en.intersectionRect.height >= h * 0.4);
+            if (on) VIS[en.target.__aid] = en.target; else delete VIS[en.target.__aid];
+          });
+        } catch (err) {}
+      }, { threshold: [0, 0.25, 0.5, 0.75, 1] });
+      e.__aid = nextId++;
+      io.observe(e);
+    }
+
+    // Each second: count the time of what is on screen, follow the scroll path, notice a long time without input.
+    function tick() {
+      try {
+        var now = Date.now();
+        if (!running()) { closeIdle(now); lastInput = now; return; }
+        D.run++;
+        if (cur >= 0) D.sec[cur] = (D.sec[cur] || 0) + 1;
+        var top = {};
+        for (var id in VIS) {
+          var e = VIS[id];
+          if (e.__k != null) { var qq = D.q[e.__k]; if (qq) qq[4]++; }
+          else if (e.__uid != null) {
+            var a = D.para[e.__uid];
+            if (a && e.__pi < a.length) a[e.__pi]++;
+            if (top[e.__uid] == null || e.__pi < top[e.__uid]) top[e.__uid] = e.__pi;
+          }
+        }
+        for (var u in top) {
+          var p = D.path[u] || (D.path[u] = []);
+          if ((p.length ? p[p.length - 1][1] : -1) !== top[u] && p.length < PATH_MAX) p.push([T(now), top[u]]);
+        }
+        if (idleFrom === null && now - lastInput >= IDLE_S * 1000) idleFrom = lastInput;
+        if (++ticks % 5 === 0) save();
+      } catch (err) {}
+    }
+    function closeIdle(now) {
+      if (idleFrom === null) return;
+      var s = Math.round((now - idleFrom) / 1000);
+      if (s >= IDLE_S) { push([T(idleFrom), 'i', s]); D.idle += s; }
+      idleFrom = null;
+    }
+    var moved = 0;
+    function input(e) {
+      try {
+        var now = Date.now();
+        if (e && e.type === 'pointermove') { if (now - moved < 2000) return; moved = now; }
+        closeIdle(now); lastInput = now;
+      } catch (err) {}
+    }
+    ['pointerdown', 'keydown', 'wheel', 'touchstart', 'pointermove'].forEach(function (t) { document.addEventListener(t, input, { capture: true, passive: true }); });
+    document.addEventListener('scroll', input, { capture: true, passive: true });
+
+    // The recordings: play, pause, seek, the end, the volume; and the seconds heard.
+    function aud(e) {
+      try {
+        var a = e.target;
+        if (!alive || !a || a.tagName !== 'AUDIO') return;
+        var uid = uidOf(a), s = D.aud[uid] || (D.aud[uid] = [0, 0, 0, 0, 0, 0]), pos = Math.round(a.currentTime || 0), t = T();
+        if (e.type === 'timeupdate') {
+          var d = (a.currentTime || 0) - (a.__pos || 0);
+          if (!a.paused && d > 0 && d < 2) s[4] = Math.round((s[4] + d) * 10) / 10;
+          a.__pos = a.currentTime || 0;
+        } else if (e.type === 'play') { s[0]++; push([t, 'p', uid, pos]); }
+        else if (e.type === 'pause') { if (!a.ended) { s[1]++; push([t, 'x', uid, pos]); } }
+        else if (e.type === 'ended') { s[5]++; push([t, 'e', uid, pos]); }
+        else if (e.type === 'seeked') {
+          if (a.__back) a.__back = false;
+          else { s[3]++; push([t, 'k', uid, Math.round(a.__pos || 0), pos]); }
+          a.__pos = a.currentTime || 0;
+        } else if (e.type === 'volumechange') {
+          var now = Date.now();
+          if (now - volAt > 3000) { volAt = now; push([t, 'v', uid, Math.round((a.muted ? 0 : a.volume) * 100) / 100]); }
+        }
+      } catch (err) {}
+    }
+    ['play', 'pause', 'ended', 'seeked', 'timeupdate', 'volumechange'].forEach(function (t) { root.addEventListener(t, aud, true); });
+
+    var timer = setInterval(tick, 1000);
+    push([T(), 'r', (function () { try { return innerWidth + 'x' + innerHeight; } catch (e) { return ''; } })()]);
+    save();
+
+    function blockOf(n) {
+      n = elOf(n);
+      while (n && n !== root) { if (n.__pi != null) return n; n = n.parentNode; }
+      return null;
+    }
+    return {
+      answer: function (k, v, qel, typed) {
+        if (!alive) return;
+        var t = T(), q = D.q[k] || (D.q[k] = [uidOf(qel), null, null, 0, 0, 0]);
+        var val = v == null ? '' : clip([].concat(v).join(','), 40), last = D.ev[D.ev.length - 1];
+        var now = v == null ? [] : [].concat(v).map(function (x) { return clip(x, 40); }), prev = q[6] || [];
+        lastQ = k;
+        // Typing: one event for a word, not one for each letter.
+        if (typed && last && last[1] === 'a' && last[2] === k && t - last[0] <= 8) { last[0] = t; last[3] = val; last[4] = o.left(); q[2] = t; q[6] = now; return; }
+        if (q[1] == null) { if (now.length) { q[1] = t; q[5] = ++D.n; } }
+        else if (prev.length && !prev.every(function (x) { return now.indexOf(x) > -1; })) q[3]++;
+        q[2] = t; q[6] = now;
+        push([t, 'a', k, val, o.left()]);
+      },
+      mark: function (r) {
+        if (!alive) return;
+        var b = blockOf(r.startContainer);
+        push([T(), 'h', b ? b.__uid : uidOf(r.startContainer), b ? b.__pi : -1, clip(r.toString(), 160), lastQ]);
+      },
+      unmark: function (m) {
+        if (!alive) return;
+        var b = blockOf(m);
+        push([T(), 'u', b ? b.__uid : uidOf(m), b ? b.__pi : -1, clip(m.textContent, 160)]);
+      },
+      clear: function (part) {
+        if (!alive || !part) return;
+        var n = part.querySelectorAll('mark.hl').length;
+        if (n) push([T(), 'c', part.dataset.uid || '', n]);
+      },
+      back: function (a) {
+        if (!alive || !a) return;
+        var uid = uidOf(a), s = D.aud[uid] || (D.aud[uid] = [0, 0, 0, 0, 0, 0]);
+        s[2]++; a.__back = true;
+        push([T(), 'b', uid, Math.round(a.currentTime || 0)]);
+      },
+      section: function (i) {
+        if (!alive || i === cur) return;
+        cur = i;
+        var t = T(), sec = root.querySelectorAll('.xsec')[i];
+        push([t, 'n', i]);
+        if (sec) [].forEach.call(sec.querySelectorAll('.part'), function (p) { var u = p.dataset.uid; if (u && D.pf[u] == null) D.pf[u] = t; });
+      },
+      data: function () { if (!alive) return null; closeIdle(Date.now()); shrink(); return D; },
+      save: save,
+      done: function () { if (!alive) return; this.stop(); drop(o.key); },   // sent with the submission: not kept here
+      stop: function () {
+        if (!alive) return;
+        save();
+        alive = false;
+        clearInterval(timer);
+        if (io) io.disconnect();
+        VIS = {};
+        ['pointerdown', 'keydown', 'wheel', 'touchstart', 'pointermove', 'scroll'].forEach(function (t) { document.removeEventListener(t, input, { capture: true }); });
+        ['play', 'pause', 'ended', 'seeked', 'timeupdate', 'volumechange'].forEach(function (t) { root.removeEventListener(t, aud, true); });
+      }
+    };
+  }
+
+  window.ExamActivity = { start: start };
+})();

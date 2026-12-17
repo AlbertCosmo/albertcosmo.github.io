@@ -96,7 +96,9 @@
   function raw(body, ms) {
     var text = JSON.stringify(body);
     var post = function () { return fetchT(API, { method: 'POST', headers: { 'Content-Type': 'text/plain;charset=utf-8' }, body: text }, ms); };
-    var get = function () { return fetchT(API + (API.indexOf('?') < 0 ? '?' : '&') + 'p=' + encodeURIComponent(text) + '&t=' + Date.now(), { method: 'GET', cache: 'no-store' }, ms); };
+    // The activity record (act) can be long: it goes only by POST, never in a web address.
+    var short = body.act ? JSON.stringify(body, function (k, v) { return k === 'act' && this === body ? undefined : v; }) : text;
+    var get = function () { return fetchT(API + (API.indexOf('?') < 0 ? '?' : '&') + 'p=' + encodeURIComponent(short) + '&t=' + Date.now(), { method: 'GET', cache: 'no-store' }, ms); };
     var p = useGet ? get() : post().catch(function () { return get().then(function (r) { useGet = true; return r; }); });
     return p.then(function (r) { return r.text(); }).then(function (t) {
       try { return JSON.parse(t); } catch (e) { throw new Error('bad answer'); }
@@ -113,6 +115,29 @@
   // ---------------------------------------------------------------- state
   var G = { id: '', name: '', needName: false, pin: '' };          // the steps before the exam
   var S = null;                                                     // the exam, once it has started
+  // The activity record (activity.js): what the student does in the exam, for the teacher to study later.
+  // Every call is guarded, so that a problem in the record can never stop answering, saving or submitting.
+  var REC = null, ACT_MS = CFG.actMs || 45000;
+  function rec(fn) {
+    if (!REC || typeof REC[fn] !== 'function') return null;
+    try { return REC[fn].apply(REC, [].slice.call(arguments, 1)); } catch (e) { return null; }
+  }
+  function startRec() {
+    rec('stop'); REC = null;
+    try {
+      if (window.ExamActivity) REC = window.ExamActivity.start({
+        key: 'final:act:' + S.exam + ':' + S.id, dev: DEVICE, root: examEl, agreed: G.agreed || 0,
+        running: function () { return !!S && !S.done && !S.finishing && S.status === 'running'; },
+        left: function () { return S ? Math.round(left() / 1000) : null; }
+      });
+    } catch (e) { REC = null; }
+  }
+  // Sent with a save at most every ACT_MS, and always with the submission.
+  function actFor(body, all) {
+    if (!REC || (!all && Date.now() - (S.actAt || 0) < ACT_MS)) return;
+    var d = rec('data');
+    if (d) { body.act = d; S.actAt = Date.now(); }
+  }
   var gate = $('#gate'), card = $('#card'), examEl = $('#exam');
 
   function saveSession() { if (S) setJ(SS, 'final:session', { id: S.id, tok: S.tok, inExam: true }); }
@@ -278,7 +303,8 @@
       (max ? ' The ' + ordinal(max) + ' time, your exam is <b>submitted automatically</b>.' : '') + '</li>' +
       '<li>The clock starts when you press Start. When the time is up, your answers are submitted automatically.</li>' +
       '<li>Your answers are saved as you go. If there is a problem with your computer, raise your hand: your teacher can move you to another computer with your answers and your time.</li>' +
-      '<li>Copying, pasting and printing are turned off.</li></ul>';
+      '<li>Copying, pasting and printing are turned off.</li>' +
+      '<li><b>Your activity in the exam is recorded</b>: your answers and when you give or change them, the time you spend on each part, passage and question, how you scroll through the passages, what you highlight, and how you use the recordings. Your teacher may study this data later, for example to find which questions are hard or easy.</li></ul>';
   }
   function ordinal(n) { return n === 1 ? 'first' : n === 2 ? 'second' : n === 3 ? 'third' : n + 'th'; }
 
@@ -290,15 +316,19 @@
       '<p><b>' + esc(r.title || 'Final exam') + '</b>: ' + r.minutes + ' minutes' +
       (r.sections && r.sections.length ? ', in ' + r.sections.length + ' sections (' + r.sections.map(esc).join(', ') + '). You submit once, at the end.' : '.') + '</p>' +
       rules(r.maxDeps) +
+      '<label class="agree"><input type="checkbox" id="c-ok"> <span>I understand that my answers and my activity in this exam are recorded and may be studied later.</span></label>' +
       '<p class="err" role="alert" hidden></p>' +
-      '<div class="btns"><button type="button" class="btn" id="c-go">Start the exam</button>' +
+      '<div class="btns"><button type="button" class="btn" id="c-go" disabled>Start the exam</button>' +
       '<button type="button" class="btn alt" id="c-no">This is not me</button></div>');
     $('#c-no', card).addEventListener('click', stepId);
-    var go = $('#c-go', card);
+    var go = $('#c-go', card), agree = $('#c-ok', card);
+    // The student must tick the box (the data notice) before the exam can start.
+    agree.addEventListener('change', function () { go.disabled = !agree.checked; if (agree.checked) errBox(''); });
     go.addEventListener('click', function () {
+      if (!agree.checked) { errBox('Tick the box to say you understand, then press Start.'); agree.focus(); return; }
       goFs();
       busy(go, true, 'Starting\u2026'); errBox('');
-      api({ a: 'begin', id: G.id, name: G.name, cls: LINK_CLASS, pin: G.pin, d: DEVICE, tok: G.tok }).then(function (r2) {
+      api({ a: 'begin', id: G.id, name: G.name, cls: LINK_CLASS, pin: G.pin, d: DEVICE, tok: G.tok, agree: 1 }).then(function (r2) {
         busy(go, false);
         if (!r2.ok) {
           exitFs();
@@ -307,7 +337,8 @@
           errBox(errText(r2)); return;
         }
         // A new attempt starts at the first part: forget any note from an earlier attempt (before a reset).
-        if (r2.state === 'exam' && !r2.seq) del(LS, 'final:blk:' + r2.exam + ':' + r2.id);
+        if (r2.state === 'exam' && !r2.seq) { del(LS, 'final:blk:' + r2.exam + ':' + r2.id); del(LS, 'final:act:' + r2.exam + ':' + r2.id); }
+        if (r2.state === 'exam') G.agreed = Date.now();
         if (r2.state === 'exam') return enterExam(r2, '');
         afterStart(r2);
       }, function () { busy(go, false); errBox(ERR.net); });
@@ -429,6 +460,7 @@
       render(paper);
       restoreAll();
       gate.hidden = true; examEl.hidden = false;
+      startRec();
       saveSession();
       claimTab();
       if (away && r.status === 'running') depart(away, true, 0);
@@ -471,6 +503,7 @@
     clearInterval(S.timers.tick); clearTimeout(S.timers.sync);
     $$('audio', examEl).forEach(function (a) { try { a.pause(); } catch (e) {} });
     closeVeil();
+    rec('stop'); REC = null;
   }
 
   // ---------- rendering
@@ -529,6 +562,7 @@
   function renderPart(sec, part, uid) {
     var listening = sec.kind === 'listening' && part.audio;
     var p = el('div', 'part ' + (listening ? 'listen' : 'read'));
+    p.dataset.uid = uid;
     p.appendChild(el('div', 'parthead', (part.label ? '<span class="pn">' + esc(part.label) + '</span>' : '') +
       (part.title ? '<h2>' + esc(part.title) + '</h2>' : '') + '<span class="meta">' + qRange(part.groups) + '</span>'));
     var split = el('div', 'split');
@@ -631,13 +665,14 @@
     $$('.opt', q).forEach(function (b) { var on = want.indexOf(b.dataset.k) > -1; b.classList.toggle('sel', on); b.setAttribute('aria-pressed', String(on)); });
   }
   function empty(v) { return v == null || v === '' || (Array.isArray(v) && !v.length); }
-  function store1(q) {
+  function store1(q, typed) {
     if (!S || S.done) return;
     var v = valueOf(q), k = q.qd.k;
     if (empty(v)) delete S.answers[k]; else S.answers[k] = v;
     S.rev++;
     keepLocal();
     counts();
+    rec('answer', k, empty(v) ? null : v, q, !!typed);
   }
   function restoreAll() { $$('.q', examEl).forEach(function (q) { setValue(q, S.answers[q.qd.k]); }); counts(); }
   // Counted by question numbers: "6-7, choose TWO letters" is two questions, one for each letter chosen.
@@ -674,13 +709,13 @@
       return;
     }
     var bk = e.target.closest('.aback');
-    if (bk) { var au = $('audio', bk.closest('.aud')); au.currentTime = Math.max(0, au.currentTime - 5); return; }
-    if (e.target.closest('.hlc')) { $$('mark.hl', e.target.closest('.part')).forEach(unwrap); return; }
+    if (bk) { var au = $('audio', bk.closest('.aud')); rec('back', au); au.currentTime = Math.max(0, au.currentTime - 5); return; }
+    if (e.target.closest('.hlc')) { var pt = e.target.closest('.part'); rec('clear', pt); $$('mark.hl', pt).forEach(unwrap); return; }
     var h = e.target.closest('mark.hl');
-    if (h) { var s = window.getSelection(); if (!s || s.isCollapsed) unwrap(h); }
+    if (h) { var s = window.getSelection(); if (!s || s.isCollapsed) { rec('unmark', h); unwrap(h); } }
   }
   function onChange(e) { var q = e.target.closest('.q'); if (q && e.target.matches('select')) { if (locked()) { setValue(q, S.answers[q.qd.k]); return; } store1(q); } }
-  function onInput(e) { var q = e.target.closest('.q'); if (q && e.target.matches('input')) { if (locked()) { setValue(q, S.answers[q.qd.k]); return; } store1(q); } }
+  function onInput(e) { var q = e.target.closest('.q'); if (q && e.target.matches('input')) { if (locked()) { setValue(q, S.answers[q.qd.k]); return; } store1(q, true); } }
 
   function showSection(i) {
     if (!S) return;
@@ -696,6 +731,7 @@
       if (inOrder) { t.classList.toggle('past', j < i); t.classList.toggle('later', j > i); }
     });
     window.scrollTo(0, 0);
+    rec('section', i);
     if (S.rev > S.sentRev) schedule(300);        // save when moving on
   }
 
@@ -809,6 +845,7 @@
     // pz: this page knows it is paused, so this request carries every answer (the teacher page then says "answers saved").
     var body = { a: 'sync', id: S.id, d: DEVICE, tok: S.tok, pz: S.status === 'paused' ? 1 : 0 }, rev = S.rev, sent = false;
     if (S.rev > S.sentRev) { sent = true; body.seq = S.seq + 1; body.ans = S.answers; body.deps = nDeps(); body.log = depLog(); }
+    actFor(body, false);
     var t0 = performance.now();
     api(body, 20000).then(function (r) {
       S.syncing = false;
@@ -926,8 +963,10 @@
       '<p class="wait"><span class="spin" aria-hidden="true"></span> <span class="vmsg">Sending your answers\u2026</span></p>', true);
     var tries = 0;
     (function send() {
-      api({ a: 'submit', id: S.id, d: DEVICE, tok: S.tok, seq: S.seq + 1, ans: S.answers, deps: nDeps(), log: depLog(), why: why, build: S.build }, 30000).then(function (r) {
-        if (r.ok) { del(LS, localKey()); return showDone(r); }
+      var body = { a: 'submit', id: S.id, d: DEVICE, tok: S.tok, seq: S.seq + 1, ans: S.answers, deps: nDeps(), log: depLog(), why: why, build: S.build };
+      if (tries < 2) actFor(body, true);         // later tries go without it, so that it can never hold up the answers
+      api(body, 30000).then(function (r) {
+        if (r.ok) { del(LS, localKey()); rec('done'); return showDone(r); }
         if (r.error === 'paused') { S.finishing = false; setStatus('paused', left(), 0); pausedVeil(); return schedule(PAUSED_SYNC_MS); }
         if (r.error === 'moved') return showMoved();
         if (r.error === 'auth' || r.error === 'gone') return lost(r.error);
@@ -994,7 +1033,7 @@
   // A reload or closing the page is counted once, when the exam opens again: not the page hiding as it goes.
   function leaving() { unloading = true; setTimeout(function () { unloading = false; }, 3000); }
   window.addEventListener('beforeunload', leaving);
-  window.addEventListener('pagehide', function () { leaving(); if (S && !S.done) keepLocal(); });
+  window.addEventListener('pagehide', function () { leaving(); if (S && !S.done) { keepLocal(); rec('save'); } });
   window.addEventListener('pageshow', function () { unloading = false; });
   window.addEventListener('online', function () { if (S && !S.done && !S.finishing) schedule(200); });
 
@@ -1050,6 +1089,7 @@
   function applyHL() {
     var r = pending || passageRange();
     if (!r || locked()) return;
+    rec('mark', r);
     wrapRange(r); pending = null; hlBtn.hidden = true;
     var s = window.getSelection(); if (s) s.removeAllRanges();
   }

@@ -39,6 +39,24 @@ Sign in on the teacher page and open the tab **Quizzes and exams: content and ke
 
 This needs the version of `final-exam.gs` from 17 December (the `key` request and the kept keys). With an older server, the tab still works, but asks for the key of every exam except the one in Settings.
 
+## Activity record and exam analysis
+
+For research on how students take the exam: which questions and passages are hard or easy, and how students use the highlighter, the passages and the recordings.
+
+- **The student agrees first.** The rules before **Start the exam** say that the student's activity is recorded and may be studied later, and the student must tick **I understand that my answers and my activity in this exam are recorded and may be studied later** before Start works. The Events column of the Attempts tab then says `started, version B; agreed to the data notice`.
+- **What is recorded** (`activity.js`, which documents the record in full): each question's first answer, last change, number of changes, order of first answers, and seconds on screen; each answer with the time and the seconds left; each highlight (the words, the paragraph, and the question last answered), each highlight removed or cleared; the seconds each paragraph of each passage was on screen, and the scroll path (the first paragraph on screen, each time it changes); the time on each part; the recordings: play, pause, ended, **Back 5 seconds**, the slider, the volume, and the seconds heard; periods of 60 seconds or more without any input; reloads; the screen and window size, touch screen, and browser. Time is counted only while the exam runs and the exam page is in front. Nothing is recorded from the keyboard except the answers, and nothing from the camera or the microphone.
+- **Where it goes.** The record is kept on the student's computer and sent with the answers about every 45 seconds and with the submission (one request, as before). The server keeps it in the hidden **Activity** column (28) of the Attempts tab: one JSON record for each computer the student used, so that a move to another computer keeps both. A record is at most about 24,000 characters (if it grows longer, the scroll paths and then the oldest events are left out, and the record says `cut`). The record can never stop a save or a submission: if anything goes wrong with it, the answers go without it.
+- **The analysis** is the teacher page's **Exam analysis** tab (`../assets/exam-analysis.js`; it needs a Teacher passphrase of at least 12 characters, like the preview page). Choose the exam and a version (versions can have different passages, so each question is counted by version and number). It shows:
+  - **Reliability**: Cronbach's alpha (KR-20 when each question has one mark) of each section and the whole exam, for each version;
+  - **Questions**: difficulty *p*, discrimination *r* (with the rest of the test), blanks, median time to answer (from the previous answer in the same part, or from the part opening), median seconds on screen, changes, the share of students who answered it first in its part, rapid answers (under 10% of the mean time to answer, at most 10 s: possible guesses), and the answers given, with the correct one marked;
+  - **Passages and recordings**: score, time, highlighters and highlights, times scrolled back up, share of paragraphs read, plays and uses of the controls; and for each passage the seconds on each paragraph and the words most highlighted;
+  - **Students**: time active and idle, highlights, computers, window size, and when they ticked the box.
+
+  Reliability and discrimination need 5 or more students who submitted. Statistics use submitted exams only (not reset ones).
+- **Downloads** (CSV, UTF-8, for Excel, R or SPSS): one row per student and question (with every measure above for that student, the answer and the mark); every event (one row each, with the time); and the seconds on each paragraph. Tick **Downloads without names** to have students as S001, S002, &hellip; instead of names and numbers.
+
+This needs the exam page and `final-exam.gs` of 18 December. With an older server, the exam works as before but nothing is recorded, and the tab says so. Try it on the demo exam before a real one.
+
 ## Exam attendance in the Roll Call app (`rollcall/`)
 
 In Roll Call, choose the class and the exam day, then press **Final exam** and type the Teacher passphrase (kept only until the app is closed).
@@ -93,7 +111,7 @@ Columns: **Class**, **Student no.**, **Name**, one student per row (paste from y
 
 ### Attempts tab
 
-One row per student: version, status, score, section scores, start and submit times, time used, computers used, events (started, paused, moved, resumed, submitted and why), question results (`1 ✓, 2 ✗, 6-7 1/2, ...`), departures and their log, and the answers. Some internal columns are hidden. **Do not sort, delete or move rows during an exam** (use a filter view or a copy of the tab). A reset keeps the old row, renamed `demo (reset ...)`.
+One row per student: version, status, score, section scores, start and submit times, time used, computers used, events (started, paused, moved, resumed, submitted and why), question results (`1 ✓, 2 ✗, 6-7 1/2, ...`), departures and their log, the answers, and the activity record (column 28, **Activity**, added by itself the first time a record comes; see [Activity record and exam analysis](#activity-record-and-exam-analysis)). Some internal columns are hidden. **Do not sort, delete or move rows during an exam** (use a filter view or a copy of the tab). A reset keeps the old row, renamed `demo (reset ...)`.
 
 ## Trying the demo
 
@@ -187,8 +205,8 @@ Typed answers are compared without regard to capitals, accents, punctuation, ext
 The server runs on stand-ins for the Google services, so everything can be tested without a Google account:
 
 ```
-node final/tools/test/api.mjs          # the server: marking, PIN, pause and move, time, reopen, reset, roster
-node final/tools/test/e2e.mjs          # the pages in Chromium (needs Playwright): the whole flow above
+node final/tools/test/api.mjs          # the server: marking, PIN, pause and move, time, reopen, reset, roster, activity records
+node final/tools/test/e2e.mjs          # the pages in Chromium (needs Playwright): the whole flow above, the activity record and the analysis
 node final/tools/test/preview.mjs      # the preview page in Chromium: every quiz page, students' answers, exam papers
 node final/tools/test/teacher-papers.mjs   # the teacher page's Quizzes and exams tab in Chromium: the linked quizzes and exams, keys
 node final/tools/test/rollcall.mjs     # Roll Call's Final exam link in Chromium: matching, marking present, the report and CSV
