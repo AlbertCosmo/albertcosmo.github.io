@@ -73,7 +73,8 @@ body.show-notes .notes{display:block}
 .roadmap li{list-style:none;margin:0;background:var(--accent-soft);color:var(--ink);padding:.55em .6em;font-size:.92em;line-height:1.3;counter-increment:rm}
 .roadmap li::before{content:counter(rm);display:block;font-weight:700;color:var(--accent);font-size:.9em}
 .roadmap li:first-child{border-radius:8px 0 0 8px}.roadmap li:last-child{border-radius:0 8px 8px 0}
-@media (max-width:640px){.slide .roadmap{grid-template-columns:repeat(2,minmax(0,1fr))}.roadmap li{border-radius:8px!important}}
+.slide .roadmap.r4{grid-template-columns:repeat(4,minmax(0,1fr))}
+@media (max-width:640px){.slide .roadmap,.slide .roadmap.r4{grid-template-columns:repeat(2,minmax(0,1fr))}.roadmap li{border-radius:8px!important}}
 .rq{font-family:var(--serif);font-size:1.25em;line-height:1.35;margin:0 0 .7em}
 
 /* glossary grid */
