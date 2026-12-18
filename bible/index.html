@@ -259,49 +259,71 @@ footer{margin-top:36px;font-size:13px;color:var(--faint);border-top:1px solid va
 #debts-across-lives .gallery{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:clamp(12px,2vw,24px);align-items:start}
 @media (max-width:760px){#debts-across-lives .gallery{grid-template-columns:1fr}}
 #debts-across-lives.presenting .gallery figure.art img{max-height:42vh}
-/* ---------- deck: The Narrator at Table (question-led, quotation analysis) ---------- */
+/* ---------- deck: The Narrator at Table (six sections, critical comments, linked slides) ---------- */
 #narrator-at-table .kicker{color:var(--land)}
-#narrator-at-table.presenting .slide{font-size:clamp(16px,min(calc(.9vw + 1.25vh),2.75vh),34px)}
+#narrator-at-table.presenting .slide{font-size:clamp(16px,min(calc(.85vw + 1.2vh),2.6vh),32px)}
 #narrator-at-table.presenting .slide.wc{font-size:clamp(14px,calc(.6vw + .8vh),22px)}
 #narrator-at-table mark{background:linear-gradient(transparent 56%,var(--hit) 56%);color:inherit;padding:0 .04em}
-#narrator-at-table .q{font-size:1.04em}
-#narrator-at-table .q + .q{margin-top:-.2em}
-#narrator-at-table .slide h3{font-size:1.72em}
+#narrator-at-table .q{font-size:1.02em;margin-bottom:.75em}
+#narrator-at-table .slide h3{font-size:1.62em;margin-bottom:.55em}
 #narrator-at-table .slide h3.title{font-size:2.35em}
+#narrator-at-table .cols{margin-bottom:.6em}
 
-/* question line: which question this slide answers */
-.qline{display:flex;align-items:center;gap:.55em;margin:0 0 .8em;padding-right:2.4em;font-size:.84em}
-.deck.presenting .qline{padding-right:0}
-.qn{flex:none;display:inline-block;background:var(--sea);color:var(--paper);font-weight:700;letter-spacing:.06em;border-radius:999px;padding:.1em .7em;font-size:.84em}
-.qline.syn .qn{background:var(--land)}
-.qt{font-family:var(--serif);font-style:italic;color:var(--muted);font-size:1.1em;line-height:1.25}
-.qdots{margin-left:auto;flex:none;display:flex;gap:.4em;align-items:center}
-.qdots i{display:block;width:.6em;height:.6em;border-radius:50%;border:1.5px solid var(--faint)}
-.qdots i.done{background:var(--faint)}
-.qdots i.on{background:var(--sea);border-color:var(--sea);transform:scale(1.3)}
-.qline.syn .qdots i.on{background:var(--land);border-color:var(--land)}
-@media (max-width:560px){.qdots{display:none}}
+/* section header on content slides */
+.sline{display:flex;align-items:center;gap:.55em;margin:0 0 .7em;padding-right:2.4em;font-size:.82em}
+.deck.presenting .sline{padding-right:0}
+.sline .sn{flex:none;min-width:2.1em;text-align:center;background:var(--sea);color:var(--paper);font-family:var(--serif);font-weight:700;border-radius:999px;padding:.06em .6em;font-size:.9em}
+.sline .st{font-family:var(--serif);font-style:italic;color:var(--muted);font-size:1.1em;line-height:1.25}
+.sline .sp{flex:none;font-size:.78em;color:var(--faint);font-variant-numeric:tabular-nums;white-space:nowrap}
+.sdots{margin-left:auto;flex:none;display:flex;gap:.35em;align-items:center}
+.sdots i{display:block;width:.62em;height:.62em;border-radius:50%;border:1.5px solid var(--faint)}
+.sdots i.done{background:var(--faint)}
+.sdots i.on{background:var(--sea);border-color:var(--sea);transform:scale(1.3)}
+@media (max-width:560px){.sdots{display:none}}
 
-/* quotation + analysis */
-.qa{display:grid;grid-template-columns:minmax(0,1.08fr) minmax(0,1fr);gap:clamp(14px,3vw,34px);align-items:start;margin:0 0 .9em}
+/* section opener */
+.slide.opener{border-top:5px solid var(--sea)}
+.deck.presenting .slide.opener{border-top:0}
+.ohead{display:flex;align-items:center;gap:.7em;margin:0 0 1.1em;padding-right:2.4em}
+.deck.presenting .ohead{padding-right:0}
+.ohead .onum{font-family:var(--serif);font-weight:500;font-size:2.6em;line-height:1;color:var(--sea)}
+.ohead .olab{font-size:.72em;letter-spacing:.14em;text-transform:uppercase;font-weight:700;color:var(--faint)}
+.from{border-left:3px solid var(--faint);padding:.1em 0 .1em .85em;margin:0 0 1.1em;color:var(--muted);font-size:.92em;line-height:1.45}
+.from b{display:block;font-size:.72em;letter-spacing:.12em;text-transform:uppercase;color:var(--faint)}
+#narrator-at-table .slide h3.core{font-size:2.3em;line-height:1.12;margin-top:0;margin-bottom:.75em}
+.sub{list-style:none;margin:0 0 1em;padding:0;display:grid;gap:.35em}
+.sub li{display:grid;grid-template-columns:3.6em minmax(0,1fr);gap:.6em;align-items:baseline;border-top:1px solid var(--rule);padding:.35em 0 0;margin:0;font-family:var(--serif);font-size:1.05em;line-height:1.3}
+.sub .n{font-family:var(--sans);font-size:.7em;letter-spacing:.08em;font-weight:700;color:var(--sea);text-transform:uppercase;white-space:nowrap}
+.stake{font-size:.95em;margin:0}
+.stake b{font-size:.72em;letter-spacing:.12em;text-transform:uppercase;color:var(--land);margin-right:.5em}
+
+/* quotation + reading */
+.qa{display:grid;grid-template-columns:minmax(0,1.05fr) minmax(0,1fr);gap:clamp(14px,3vw,32px);align-items:start;margin:0 0 .5em}
 @media (max-width:760px){.qa{grid-template-columns:1fr}}
-.read{margin:0 0 .9em;display:grid}
-.read > div{display:grid;grid-template-columns:5.4em minmax(0,1fr);gap:.8em;align-items:baseline;border-top:1px solid var(--rule);padding:.42em 0 .3em}
-.read dt{font-size:.68em;letter-spacing:.12em;text-transform:uppercase;font-weight:700;color:var(--muted)}
+.read{margin:0 0 .7em;display:grid}
+.read > div{display:grid;grid-template-columns:5.2em minmax(0,1fr);gap:.75em;align-items:baseline;border-top:1px solid var(--rule);padding:.38em 0 .25em}
+.read dt{font-size:.66em;letter-spacing:.12em;text-transform:uppercase;font-weight:700;color:var(--muted)}
 .read .i dt{color:var(--sea)}
-.read .c dt{color:var(--land)}
-.read dd{margin:0;font-size:.94em;line-height:1.45}
+.read dd{margin:0;font-size:.92em;line-height:1.42}
 @media (max-width:560px){.read > div{grid-template-columns:1fr;gap:.05em}}
-.alabel{font-size:.68em;letter-spacing:.12em;text-transform:uppercase;font-weight:700;color:var(--faint);margin:0 0 .2em}
+.alabel{font-size:.68em;letter-spacing:.12em;text-transform:uppercase;font-weight:700;color:var(--faint);margin:0 0 .25em}
 
-/* synthesis and limits */
-.synth{border-left:4px solid var(--land);background:var(--land-soft);border-radius:0 10px 10px 0;padding:.55em .9em .6em;margin:0 0 .9em}
-.synth .lab{display:block;font-size:.66em;letter-spacing:.12em;text-transform:uppercase;font-weight:700;color:var(--land);margin:0 0 .1em}
-.synth p{margin:0;font-family:var(--serif);font-size:1.05em;line-height:1.45}
-.slide .synth:last-child{margin-bottom:0}
-.limits{border:1px dashed var(--faint);border-radius:10px;padding:.45em .8em;font-size:.86em;color:var(--muted);margin:0 0 .9em}
+/* critical comment, answer, bridge */
+.crit{border-left:4px solid var(--land);background:var(--land-soft);border-radius:0 10px 10px 0;padding:.5em .9em .55em;margin:0 0 .7em}
+.crit .lab,.answer .lab{display:block;font-size:.64em;letter-spacing:.13em;text-transform:uppercase;font-weight:700;margin:0 0 .1em}
+.crit .lab{color:var(--land)}
+.crit p{margin:0;font-family:var(--serif);font-size:1.02em;line-height:1.45}
+.answer{border:1.5px solid var(--sea);background:var(--sea-soft);border-radius:10px;padding:.45em .9em .5em;margin:0 0 .7em}
+.answer .lab{color:var(--sea)}
+.answer p{margin:0;font-family:var(--serif);font-size:1.02em;line-height:1.4}
+.bridge{display:flex;gap:.6em;align-items:baseline;margin:.15em 0 0;font-size:.86em;color:var(--muted);border-top:1px dashed var(--rule);padding-top:.45em}
+.bridge .bl{flex:none;font-size:.78em;letter-spacing:.1em;text-transform:uppercase;font-weight:700;color:var(--sea)}
+.bridge .bq{font-family:var(--serif);font-style:italic;font-size:1.08em}
+.ref-s{display:inline-block;font-family:var(--sans);font-style:normal;font-size:.72em;font-weight:700;letter-spacing:.04em;color:var(--sea);background:var(--sea-soft);border-radius:999px;padding:.02em .5em;vertical-align:.12em;white-space:nowrap}
+.nw{white-space:nowrap}
+.limits{border:1px dashed var(--faint);border-radius:10px;padding:.45em .8em;font-size:.86em;color:var(--muted);margin:0 0 .7em}
 .limits b{color:var(--ink);font-weight:700;letter-spacing:.08em;text-transform:uppercase;font-size:.8em;margin-right:.4em}
-.tnote{font-size:.8em;color:var(--muted);margin:0 0 .8em}
+.tnote{font-size:.78em;color:var(--muted);margin:0 0 .6em}
 .tnote b{font-weight:700;letter-spacing:.08em;text-transform:uppercase;font-size:.85em;color:var(--faint);margin-right:.35em}
 
 /* title slide: the four passages */
@@ -312,36 +334,35 @@ footer{margin-top:36px;font-size:13px;color:var(--faint);border-top:1px solid va
 @media (max-width:640px){.wepass{grid-template-columns:1fr 1fr}.wepass .hd{grid-column:1/-1}}
 
 /* thesis in three moves */
-.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 1em}
-.three > div{border:1px solid var(--rule);border-radius:10px;padding:.6em .8em;background:var(--paper)}
-.three b{display:block;font-size:.7em;letter-spacing:.12em;text-transform:uppercase}
-.three p{margin:.25em 0 0;font-family:var(--serif);font-size:1.04em;line-height:1.35}
+.three{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;margin:0 0 .8em}
+.three > div{border:1px solid var(--rule);border-radius:10px;padding:.5em .8em;background:var(--paper)}
+.three b{display:block;font-size:.68em;letter-spacing:.12em;text-transform:uppercase}
+.three p{margin:.2em 0 0;font-family:var(--serif);font-size:1em;line-height:1.35}
 .three .sea{border-color:var(--sea);background:var(--sea-soft)}.three .sea b{color:var(--sea)}
 .three .mute b{color:var(--muted)}
 .three .land{border-color:var(--land);background:var(--land-soft)}.three .land b{color:var(--land)}
 @media (max-width:700px){.three{grid-template-columns:1fr}}
 
-/* roadmap of questions */
-.road{list-style:none;margin:0;padding:0;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:.7em 12px}
-.road li{border-top:2px solid var(--sea);padding:.35em 0 0;font-family:var(--serif);font-size:.98em;line-height:1.3;margin:0}
-.road li b{display:block;font-family:var(--sans);color:var(--sea);font-size:.72em;letter-spacing:.1em}
-@media (max-width:700px){.road{grid-template-columns:1fr 1fr}}
+/* route: each question raised by the answer before */
+.route{list-style:none;margin:0 0 .8em;padding:0;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:.9em}
+.route li{position:relative;border-top:3px solid var(--sea);padding:.35em 0 0;margin:0;font-size:.84em;line-height:1.3}
+.route li:not(:last-child)::after{content:"→";position:absolute;right:-.85em;top:-.78em;color:var(--sea);font-size:.9em;background:var(--paper);padding:0 .1em}
+.route .rn{display:block;font-family:var(--serif);font-weight:700;color:var(--sea);font-size:1.05em}
+.route .rq{display:block;font-family:var(--serif);font-size:1.02em}
+.route .rw{display:block;font-size:.84em;color:var(--muted);margin-top:.25em}
+@media (max-width:900px){.route{grid-template-columns:repeat(3,minmax(0,1fr))}}
+@media (max-width:560px){.route{grid-template-columns:1fr 1fr}.route li::after{display:none}}
 
-/* Q1: four answers */
-.views{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;margin:0 0 .9em}
-@media (max-width:640px){.views{grid-template-columns:1fr}}
-.view{border:1px solid var(--rule);border-radius:10px;padding:.55em .8em;background:var(--paper)}
-.view h4{margin:0 0 .1em;font-family:var(--serif);font-weight:500;font-size:1.12em}
-.view h4 span{font-family:var(--sans);font-size:.62em;font-weight:700;letter-spacing:.1em;color:var(--faint);margin-right:.45em;vertical-align:.12em}
-.view p{margin:0;font-size:.9em;line-height:1.4}
-.view .src{display:block;font-size:.86em;color:var(--faint);margin-top:.1em}
-.view .lim{border-top:1px dashed var(--rule);margin-top:.35em;padding-top:.3em;font-size:.84em;color:var(--muted)}
-.view .lim b{font-size:.82em;letter-spacing:.08em;text-transform:uppercase;color:var(--land);margin-right:.3em}
-.view.lit{border-color:var(--sea);background:var(--sea-soft)}
+/* compact comparison tables */
+#narrator-at-table table.cmp th,#narrator-at-table table.cmp td{padding:.36em .55em}
+@media (max-width:560px){#narrator-at-table table.cmp{min-width:0;font-size:.84em}}
+#narrator-at-table table.cmp .r{color:var(--faint);font-size:.85em;white-space:nowrap}
+#narrator-at-table table.cmp td .lim{display:block;color:var(--muted);font-size:.9em}
+#narrator-at-table table.cmp td .lim b{font-size:.75em;letter-spacing:.08em;text-transform:uppercase;color:var(--land);margin-right:.3em}
 
-/* Q3: where the voice is */
-.track{list-style:none;margin:0 0 .9em;padding:0;display:grid;gap:4px;font-size:.9em}
-.track li{display:grid;grid-template-columns:6.4em 4.6em minmax(0,1fr);gap:.7em;align-items:baseline;padding:.32em .7em;border-radius:0 8px 8px 0;margin:0}
+/* where the voice is */
+.track{list-style:none;margin:0 0 .7em;padding:0;display:grid;gap:3px;font-size:.86em}
+.track li{display:grid;grid-template-columns:6.4em 4.6em minmax(0,1fr);gap:.7em;align-items:baseline;padding:.26em .7em;border-radius:0 8px 8px 0;margin:0}
 .track li.we{background:var(--sea-soft);border-left:4px solid var(--sea)}
 .track li.they{border-left:4px solid var(--rule);color:var(--muted)}
 .track .ref{font-variant-numeric:tabular-nums;font-weight:500;white-space:nowrap}
@@ -350,36 +371,49 @@ footer{margin-top:36px;font-size:13px;color:var(--faint);border-top:1px solid va
 .track .f{display:inline-block;font-size:.7em;font-weight:700;letter-spacing:.06em;text-transform:uppercase;border-radius:999px;padding:.04em .55em;margin-left:.3em;background:var(--land-soft);color:var(--land);vertical-align:.12em;white-space:nowrap}
 .track li.they .f{background:transparent;border:1px solid var(--rule);color:var(--muted)}
 @media (max-width:600px){.track li{grid-template-columns:1fr;gap:0}}
-.chip.land{background:var(--land-soft);border-color:var(--land);color:var(--land);font-weight:500}
-#narrator-at-table .chain{margin-bottom:.9em}
-#narrator-at-table .chip{font-size:.84em}
-#narrator-at-table .chip small{font-size:.82em;opacity:.8;margin-left:.3em;font-variant-numeric:tabular-nums}
 
 /* sequences of short quotations */
-.steps{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:1.1em;margin:0 0 .95em}
-.steps > div{border:1px solid var(--rule);border-radius:10px;padding:.45em .65em .55em;background:var(--paper);position:relative}
+.steps{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:1.1em;margin:0 0 .75em}
+.steps > div{border:1px solid var(--rule);border-radius:10px;padding:.4em .6em .5em;background:var(--paper);position:relative}
 .steps > div:not(:last-child)::after{content:"→";position:absolute;right:-.95em;top:50%;transform:translateY(-50%);color:var(--faint);font-size:.9em}
-.steps .lab{display:block;font-size:.66em;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
+.steps .lab{display:block;font-size:.64em;font-weight:700;letter-spacing:.1em;text-transform:uppercase;color:var(--muted)}
 .steps .ref{display:block;font-size:.72em;color:var(--faint);font-variant-numeric:tabular-nums}
-.steps .qq{display:block;font-family:var(--serif);font-size:.98em;line-height:1.35;margin-top:.15em}
+.steps .qq{display:block;font-family:var(--serif);font-size:.96em;line-height:1.33;margin-top:.12em}
 .steps .key{border-color:var(--land);background:var(--land-soft)}
 .steps .key .lab{color:var(--land)}
 @media (max-width:760px){.steps{grid-auto-flow:row;gap:1em}.steps > div:not(:last-child)::after{content:"↓";right:auto;left:50%;top:auto;bottom:-1.15em;transform:translateX(-50%)}}
 
-/* synthesis: the table widens */
-.widen{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.55em;align-items:end;margin:0 0 1em}
-.widen > div{border:1px solid var(--land);background:var(--land-soft);border-radius:10px;padding:.45em .6em;font-size:.86em;line-height:1.3}
-.widen > div:nth-child(1){min-height:5.4em}
-.widen > div:nth-child(2){min-height:7em}
-.widen > div:nth-child(3){min-height:8.6em}
-.widen > div:nth-child(4){min-height:10.2em}
-.widen b{display:block;font-family:var(--serif);font-weight:500;font-size:1.12em;line-height:1.2}
+/* two postures side by side */
+.vs{display:grid;grid-template-columns:minmax(0,1fr) auto minmax(0,1fr);gap:.6em 1em;align-items:stretch;margin:0 0 .75em}
+.vs > div{border:1px solid var(--rule);border-radius:10px;padding:.5em .8em;background:var(--paper)}
+.vs .mid{align-self:center;border:0;background:none;padding:0;color:var(--faint);font-size:1.3em}
+.vs h4{margin:0 0 .25em;font-size:.68em;letter-spacing:.12em;text-transform:uppercase;color:var(--muted)}
+.vs p{margin:0 0 .3em;font-family:var(--serif);font-size:1em;line-height:1.4}
+.vs p:last-child{margin:0}
+.vs .good{border-color:var(--sea);background:var(--sea-soft)}
+.vs .good h4{color:var(--sea)}
+@media (max-width:640px){.vs{grid-template-columns:1fr}.vs .mid{transform:rotate(90deg);justify-self:center}}
+
+/* the table widens */
+.widen{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:.55em;align-items:end;margin:0 0 .8em}
+.widen > div{border:1px solid var(--land);background:var(--land-soft);border-radius:10px;padding:.4em .6em;font-size:.84em;line-height:1.3}
+.widen > div:nth-child(1){min-height:4.6em}
+.widen > div:nth-child(2){min-height:5.8em}
+.widen > div:nth-child(3){min-height:7em}
+.widen > div:nth-child(4){min-height:8.2em}
+.widen b{display:block;font-family:var(--serif);font-weight:500;font-size:1.1em;line-height:1.2}
 .widen .ref{display:block;font-size:.8em;color:var(--faint);font-variant-numeric:tabular-nums}
-.widen .end{border-style:dashed;border-color:var(--sea);background:var(--sea-soft);min-height:10.2em}
+.widen .end{border-style:dashed;border-color:var(--sea);background:var(--sea-soft);min-height:8.2em}
 @media (max-width:760px){.widen{grid-template-columns:1fr}.widen > div{min-height:0!important}}
-#narrator-at-table table.cmp th,#narrator-at-table table.cmp td{padding:.42em .6em}
-#narrator-at-table table.cmp td .r{color:var(--faint);font-size:.85em;white-space:nowrap}
-#narrator-at-table.presenting .deck-body{scrollbar-width:thin}
+
+/* closing chain of answers */
+.argchain{list-style:none;margin:0 0 .6em;padding:0;display:grid;gap:0}
+.argchain li{display:grid;grid-template-columns:2.4em minmax(0,1fr);gap:.7em;align-items:baseline;margin:0;padding:.32em 0}
+.argchain .an{font-family:var(--serif);font-weight:700;color:var(--sea);font-size:1.05em;text-align:center}
+.argchain .at{font-family:var(--serif);font-size:1.02em;line-height:1.38}
+.argchain .so{display:block;font-family:var(--sans);font-size:.8em;color:var(--land);font-weight:500;margin-top:.1em}
+.argchain .so::before{content:"↓ "}
+.argchain li + li{border-top:1px solid var(--rule)}
 </style>
 </head>
 <body>
@@ -398,8 +432,8 @@ footer{margin-top:36px;font-size:13px;color:var(--faint);border-top:1px solid va
   <span class="chev" aria-hidden="true"><svg width="12" height="12" viewBox="0 0 12 12"><path d="M4 2l4 4-4 4" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg></span>
   <span>
     <span class="deck-title">The Narrator at Table: Food and the “We” in the Acts of the Apostles</span>
-    <span class="deck-meta">Albert Le Thanh Nhan · 19 December 2026 · Acts 10–11, 16, 20–21, 27–28</span>
-    <span class="deck-hint">17 slides + works cited · six questions, each answered from the text</span>
+    <span class="deck-meta">Albert Le Thanh Nhan · 19 December 2026 · Acts 6, 10–11, 16, 20–21, 27–28</span>
+    <span class="deck-hint">27 slides in six sections + works cited · each section opens with its core question</span>
   </span>
 </button></h2>
 
@@ -409,7 +443,7 @@ footer{margin-top:36px;font-size:13px;color:var(--faint);border-top:1px solid va
   <button class="btn" data-act="collapse" type="button">Close</button>
 </div>
 
-<!-- title -->
+<!-- ============ OPENING ============ -->
 <section class="slide" aria-label="Slide 1">
   <span class="no">1</span>
   <div class="title-grid">
@@ -429,24 +463,53 @@ footer{margin-top:36px;font-size:13px;color:var(--faint);border-top:1px solid va
   </div>
 </section>
 
-<!-- the puzzle -->
 <section class="slide" aria-label="Slide 2">
   <span class="no">2</span>
   <p class="kicker">The puzzle</p>
   <h3>After fifteen chapters of “they,” the narrator says “we”</h3>
   <div class="q">“And after he had seen the vision, <mark>immediately we endeavoured</mark> to go into Macedonia, assuredly gathering that the Lord had called <mark>us</mark> for to preach the gospel unto them.”<cite>Acts 16.10 · the narrator’s first “we”</cite></div>
-  <p class="alabel">Paul breaks bread only twice in Acts</p>
+  <p class="alabel">Paul breaks bread only twice in Acts, both times inside a “we” passage</p>
   <div class="cols">
-    <div class="q land">“When he therefore was come up again, and <mark>had broken bread, and eaten</mark>&nbsp;.&nbsp;.&nbsp;.”<cite>Acts 20.11 · Troas, inside the second “we” passage</cite></div>
-    <div class="q land">“.&nbsp;.&nbsp;.&nbsp;he took bread, and gave thanks to God in presence of them all: and <mark>when he had broken [it]</mark>, he began to eat.”<cite>Acts 27.35 · the ship, inside the last “we” passage</cite></div>
+    <div class="q land">“When he therefore was come up again, and <mark>had broken bread, and eaten</mark>&nbsp;.&nbsp;.&nbsp;.”<cite>Acts 20.11 · Troas</cite></div>
+    <div class="q land">“.&nbsp;.&nbsp;.&nbsp;he took bread, and gave thanks to God in presence of them all: and <mark>when he had broken [it]</mark>, he began to eat.”<cite>Acts 27.35 · the ship</cite></div>
   </div>
-  <div class="synth"><span class="lab">The question this talk asks</span><p>Scholars usually ask <strong>who</strong> the “we” was. This talk asks <strong>where it goes</strong>, and what it does there. It goes, again and again, to the table.</p></div>
+  <div class="crit"><span class="lab">Critical comment</span><p>The two facts are usually read apart: the pronoun for history (was the author there?), the meals for theology (is this a Eucharist?). Campbell notes how long the historical question has crowded out the narrative one (91). Read together, they raise a literary question: <strong>why does the voice that says “we” keep arriving where bread is broken?</strong></p></div>
+  <p class="bridge"><span class="bl">Next</span><span class="bq">What claim would answer that, and how will the talk test it?</span></p>
 </section>
 
-<!-- naming the voice -->
 <section class="slide" aria-label="Slide 3">
   <span class="no">3</span>
-  <p class="kicker">Naming the voice</p>
+  <p class="kicker">Thesis and route</p>
+  <h3>The “we” travels with Paul as a guest</h3>
+  <div class="three">
+    <div class="sea"><b>It shares</b><p>road, ship, lodging and bread with Paul</p></div>
+    <div class="mute"><b>It withdraws</b><p>when Paul stands alone as prisoner or defendant</p></div>
+    <div class="land"><b>It falls silent</b><p>in the verse that settles Paul in a dwelling of his own (28.16)</p></div>
+  </div>
+  <ol class="route" aria-label="Six sections, each raised by the answer before it">
+    <li><span class="rn">I</span><span class="rq">Who speaks as “we”?</span><span class="rw">raised by the puzzle</span></li>
+    <li><span class="rn">II</span><span class="rq">What does the table mean before the “we”?</span><span class="rw">if the voice is literary, what does it walk into?</span></li>
+    <li><span class="rn">III</span><span class="rq">Where does the “we” go?</span><span class="rw">track the voice to that table</span></li>
+    <li><span class="rn">IV</span><span class="rq">What does bread mean at Troas and on the ship?</span><span class="rw">a guest’s two meals</span></li>
+    <li><span class="rn">V</span><span class="rq">How does Luke rewrite Homer’s feast?</span><span class="rw">the ship meal has a model</span></li>
+    <li><span class="rn">VI</span><span class="rq">Why does the “we” fall silent in Rome?</span><span class="rw">a guest needs a host</span></li>
+  </ol>
+  <div class="crit"><span class="lab">Critical comment</span><p>A guest thesis can fail. It predicts that the voice is <strong>absent</strong> where Paul is alone, <strong>present</strong> where he is received, and <strong>ends</strong> when he becomes a host. Section III tests the first two against counterexamples; Section VI tests the ending.</p></div>
+</section>
+
+<!-- ============ SECTION I ============ -->
+<section class="slide opener" data-sec="1" aria-label="Slide 4">
+  <span class="no">4</span>
+  <div class="ohead"><span class="onum">I</span><span class="olab">Section I of VI · core question</span><span class="sdots" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i><i></i><i></i></span></div>
+  <p class="from"><b>From the puzzle</b>A voice appears at 16.10 and keeps arriving where bread is broken.</p>
+  <h3 class="core">Who speaks as “we”?</h3>
+  <ol class="sub" aria-label="Slides in this section"><li><span class="n">Slide 5</span>Who is inside the pronoun, and who is not?</li><li><span class="n">Slide 6</span>What do scholars say, and what do they miss?</li></ol>
+  <p class="stake"><b>At stake</b>If the speaker cannot be identified, he has to be read by what he does.</p>
+</section>
+
+<section class="slide" data-sec="1" aria-label="Slide 5">
+  <span class="no">5</span>
+  <p class="sline"><span class="sn">I</span><span class="st">Who speaks as “we”?</span><span class="sp">1 of 2</span><span class="sdots" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i><i></i><i></i></span></p>
   <h3>“Paul and us”: the companion who speaks is never Paul</h3>
   <div class="qa">
     <div>
@@ -454,155 +517,180 @@ footer{margin-top:36px;font-size:13px;color:var(--faint);border-top:1px solid va
       <div class="q">“And the [day] following <mark>Paul went in with us</mark> unto James; and all the elders were present.”<cite>Acts 21.18</cite></div>
     </div>
     <dl class="read">
-      <div><dt>Observe</dt><dd>Paul is named beside the pronoun, never inside it.</dd></div>
-      <div class="i"><dt>Interpret</dt><dd>The voice belongs to an unnamed companion who travels with Paul and tells the journey.</dd></div>
-      <div class="c"><dt>Connect</dt><dd>Tradition calls him Luke (Irenaeus, <em>Against Heresies</em> 3.14.1); Acts never names him.</dd></div>
+      <div><dt>Reading</dt><dd>Paul is named beside the pronoun, never inside it. The speaker is an unnamed companion.</dd></div>
+      <div class="i"><dt>Tradition</dt><dd>Irenaeus calls him Luke, Paul’s inseparable companion (<em>Against Heresies</em> 3.14.1). Acts itself never names him.</dd></div>
     </dl>
   </div>
-  <div class="synth"><span class="lab">Term</span><p>This talk calls the companion <strong>Not-Paul</strong>: a name for what the text gives us, a voice that stands next to Paul.</p></div>
+  <div class="crit"><span class="lab">Critical comment</span><p>The silence is a choice, not a gap. The narrator can say “I” (1.1) yet never names himself; in these passages he gives himself only a <strong>position beside Paul</strong>. This talk calls him <strong>Not-Paul</strong>, a name that records the one thing the text insists on.</p></div>
+  <p class="bridge"><span class="bl">Next</span><span class="bq">If the text withholds a name, how have readers supplied one?</span></p>
 </section>
 
-<!-- thesis and questions -->
-<section class="slide" aria-label="Slide 4">
-  <span class="no">4</span>
-  <p class="kicker">Thesis</p>
-  <h3>Not-Paul travels with Paul as a guest</h3>
-  <div class="three">
-    <div class="sea"><b>The voice shares</b><p>road, ship, lodging and bread with Paul</p></div>
-    <div class="mute"><b>It withdraws</b><p>when Paul stands alone as prisoner or defendant</p></div>
-    <div class="land"><b>It falls silent</b><p>in the verse that settles Paul in a dwelling of his own (28.16)</p></div>
-  </div>
-  <p class="alabel">Six questions, in order</p>
-  <ol class="road">
-    <li><b>Q1</b>Who speaks as “we”?</li>
-    <li><b>Q2</b>What does the table mean before the “we”?</li>
-    <li><b>Q3</b>Where does the “we” go?</li>
-    <li><b>Q4</b>What does bread mean at Troas and on the ship?</li>
-    <li><b>Q5</b>How does Luke rewrite Homer’s feast?</li>
-    <li><b>Q6</b>Why does the “we” fall silent in Rome?</li>
-  </ol>
-</section>
-
-<!-- Q1 -->
-<section class="slide" aria-label="Slide 5">
-  <span class="no">5</span>
-  <p class="qline"><span class="qn">Q1</span><span class="qt">Who speaks as “we”?</span><span class="qdots" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i><i></i><i></i></span></p>
-  <h3>Four answers to “who,” and the turn this talk takes</h3>
-  <div class="views">
-    <div class="view"><h4><span>1</span>Eyewitness</h4><p>The author was on the journeys.</p><span class="src">Irenaeus 3.14.1; modern defenders listed in MacDonald 88n1</span><p class="lim"><b>Limit</b>Luke never names the “we” or explains its witness (Praeder, qtd. in MacDonald 89n5).</p></div>
-    <div class="view"><h4><span>2</span>Convention</h4><p>Ancient voyage narratives speak in the first person plural.</p><span class="src">Robbins, qtd. in MacDonald 89n6</span><p class="lim"><b>Limit</b>Acts tells other voyages in the third person (13.4; 18.18).</p></div>
-    <div class="view lit"><h4><span>3</span>Character</h4><p>The narrator becomes a character who replaces Barnabas as Paul’s companion and witness after their split (15.39).</p><span class="src">Campbell 58, 90–91</span></div>
-    <div class="view lit"><h4><span>4</span>Homeric signal</h4><p>The first person marks voyages modeled on the <em>Odyssey</em>, beginning at Troas, near ancient Troy.</p><span class="src">MacDonald 89, 91 · see Q5</span></div>
-  </div>
-  <div class="synth"><span class="lab">Synthesis</span><p>The historical question stays open. With Campbell and MacDonald, this talk treats the voice as a <strong>literary choice</strong> and asks what the story does with it.</p></div>
-</section>
-
-<!-- Q2a -->
-<section class="slide" aria-label="Slide 6">
+<section class="slide" data-sec="1" aria-label="Slide 6">
   <span class="no">6</span>
-  <p class="qline"><span class="qn">Q2</span><span class="qt">What does the table mean before the “we”?</span><span class="qdots" aria-hidden="true"><i class="done"></i><i class="on"></i><i></i><i></i><i></i><i></i></span></p>
-  <h3>Before the “we,” eating grounds witness and tests the community</h3>
-  <div class="cols">
-    <div>
-      <div class="q">“.&nbsp;.&nbsp;.&nbsp;unto witnesses chosen before of God, [even] to us, <mark>who did eat and drink with him</mark> after he rose from the dead.”<cite>Acts 10.41 · Peter</cite></div>
-      <dl class="read">
-        <div><dt>Observe</dt><dd>Peter defines the witnesses by a meal.</dd></div>
-        <div class="i"><dt>Interpret</dt><dd>A “we” that has eaten is a “we” that can testify.</dd></div>
-      </dl>
-    </div>
+  <p class="sline"><span class="sn">I</span><span class="st">Who speaks as “we”?</span><span class="sp">2 of 2</span><span class="sdots" aria-hidden="true"><i class="on"></i><i></i><i></i><i></i><i></i><i></i></span></p>
+  <h3>Four answers to “who,” and the question they leave out</h3>
+  <div class="tw">
+  <table class="cmp">
+        <tbody>
+      <tr><th scope="row">Eyewitness</th><td>The author was on the journeys.<span class="lim"><b>Limit</b>the “we” is never named or explained (Praeder, qtd. in MacDonald 89n5)</span></td><td>Irenaeus 3.14.1; MacDonald 88n1</td></tr>
+      <tr><th scope="row">Convention</th><td>Voyage stories speak in the first person plural.<span class="lim"><b>Limit</b>other voyages are told as “they” (13.4; 18.18)</span></td><td>Robbins, qtd. in MacDonald 89n6</td></tr>
+      <tr><th scope="row">Character</th><td>The narrator replaces Barnabas as Paul’s companion and witness (15.39).</td><td>Campbell 58, 90–91</td></tr>
+      <tr><th scope="row">Homeric signal</th><td>The first person marks voyages modeled on the <em>Odyssey</em>, from Troas, near Troy.</td><td>MacDonald 89, 91 · <span class="ref-s">Section V</span></td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="crit"><span class="lab">Critical comment</span><p>All four ask <strong>who</strong> speaks or <strong>what model</strong> he follows; none tracks <strong>where</strong> the pronoun appears. Campbell comes closest, but his narrator guarantees Paul’s credibility (90) rather than sharing his lodging and bread. <strong>Where</strong> the “we” appears is what the text lets us check.</p></div>
+  <div class="answer"><span class="lab">Answer to Section I</span><p>The “we” is a literary choice: Not-Paul, an unnamed companion, read by what his voice does.</p></div>
+  <p class="bridge"><span class="bl">To Section II</span><span class="bq">Before following the voice, what does Acts already make of the table it will reach?</span></p>
+</section>
+
+<!-- ============ SECTION II ============ -->
+<section class="slide opener" data-sec="2" aria-label="Slide 7">
+  <span class="no">7</span>
+  <div class="ohead"><span class="onum">II</span><span class="olab">Section II of VI · core question</span><span class="sdots" aria-hidden="true"><i class="done"></i><i class="on"></i><i></i><i></i><i></i><i></i></span></div>
+  <p class="from"><b>From Section I</b>The “we” is a literary voice, best read by what it does.</p>
+  <h3 class="core">What does the table mean before the “we” arrives?</h3>
+  <ol class="sub" aria-label="Slides in this section"><li><span class="n">Slide 8</span>Who can testify?</li><li><span class="n">Slide 9</span>Who is fed, and who is left out?</li><li><span class="n">Slide 10</span>Who may eat with whom?</li></ol>
+  <p class="stake"><b>At stake</b>If the table already carries meaning in Acts 2–15, a voice that keeps reaching it inherits that meaning.</p>
+</section>
+
+<section class="slide" data-sec="2" aria-label="Slide 8">
+  <span class="no">8</span>
+  <p class="sline"><span class="sn">II</span><span class="st">What does the table mean before the “we” arrives?</span><span class="sp">1 of 3</span><span class="sdots" aria-hidden="true"><i class="done"></i><i class="on"></i><i></i><i></i><i></i><i></i></span></p>
+  <h3>Eating makes a witness</h3>
+  <div class="qa">
+    <div class="q">“Not to all the people, but unto witnesses chosen before of God, [even] to us, <mark>who did eat and drink with him</mark> after he rose from the dead.”<cite>Acts 10.41 · Peter at Cornelius’s house</cite></div>
+    <dl class="read">
+      <div><dt>Reading</dt><dd>Peter defines the witnesses not by what they saw but by a meal they shared.</dd></div>
+      <div class="i"><dt>Grammar</dt><dd>The witness speaks in the first person plural: “us, who did eat.”</dd></div>
+    </dl>
+  </div>
+  <div class="crit"><span class="lab">Critical comment</span><p>This is the hinge verse of the talk. Acts teaches its reader that <strong>a “we” who has eaten can testify</strong>, six chapters before its narrator first says “we.” When that narrator later eats with Paul, he speaks in the grammar of apostolic witness. The verse returns on the ship <span class="nw"><span class="ref-s">slide 18</span>.</span></p></div>
+  <p class="bridge"><span class="bl">Next</span><span class="bq">If the table makes witnesses, can it also leave people out?</span></p>
+</section>
+
+<section class="slide" data-sec="2" aria-label="Slide 9">
+  <span class="no">9</span>
+  <p class="sline"><span class="sn">II</span><span class="st">What does the table mean before the “we” arrives?</span><span class="sp">2 of 3</span><span class="sdots" aria-hidden="true"><i class="done"></i><i class="on"></i><i></i><i></i><i></i><i></i></span></p>
+  <h3>The daily table unites, then fails</h3>
+  <div class="qa">
     <div>
       <div class="q">“.&nbsp;.&nbsp;.&nbsp;breaking bread from house to house, did eat their meat with gladness and singleness of heart”<cite>Acts 2.46</cite></div>
       <div class="q">“.&nbsp;.&nbsp;.&nbsp;their widows were <mark>neglected in the daily ministration</mark>.”<cite>Acts 6.1</cite></div>
-      <dl class="read">
-        <div><dt>Observe</dt><dd>The table that unites also leaves people out.</dd></div>
-        <div class="i"><dt>Interpret</dt><dd>Pao reads the “daily ministration” as the daily meal (136–37); the Seven chosen to “serve tables” (6.2) go on to preach (139, 144).</dd></div>
-      </dl>
+      <div class="q land">“It is not reason that we should leave the word of God, and <mark>serve tables</mark>.”<cite>Acts 6.2 · the twelve</cite></div>
     </div>
+    <dl class="read">
+      <div><dt>Reading</dt><dd>Pao reads the “daily ministration” as the community’s daily meal (136–37).</dd></div>
+      <div class="i"><dt>Turn</dt><dd>The Seven chosen to serve tables include Stephen and Philip, who go on to preach (7.2; 8.5; Pao 139, 144).</dd></div>
+    </dl>
   </div>
+  <div class="crit"><span class="lab">Critical comment</span><p>The twelve rank the word above the table, and the story quietly overrules them: the table-servers become the next preachers. Acts does not idealize the meal; it shows that <strong>unity is tested at table and can fail there</strong>. Philip returns as the we-narrator’s host <span class="nw"><span class="ref-s">slide 13</span>.</span></p></div>
+  <p class="bridge"><span class="bl">Next</span><span class="bq">The hardest table question is not who serves, but who may eat together.</span></p>
 </section>
 
-<!-- Q2b -->
-<section class="slide" aria-label="Slide 7">
-  <span class="no">7</span>
-  <p class="qline"><span class="qn">Q2</span><span class="qt">What does the table mean before the “we”?</span><span class="qdots" aria-hidden="true"><i class="done"></i><i class="on"></i><i></i><i></i><i></i><i></i></span></p>
+<section class="slide" data-sec="2" aria-label="Slide 10">
+  <span class="no">10</span>
+  <p class="sline"><span class="sn">II</span><span class="st">What does the table mean before the “we” arrives?</span><span class="sp">3 of 3</span><span class="sdots" aria-hidden="true"><i class="done"></i><i class="on"></i><i></i><i></i><i></i><i></i></span></p>
   <h3>Eating decides the place of the Gentiles</h3>
   <div class="steps">
-    <div><span class="lab">The vision</span><span class="ref">10.13–15</span><span class="qq">“Rise, Peter; kill, and eat.”&nbsp;.&nbsp;.&nbsp;.&nbsp;“What God hath cleansed, [that] call not thou common.”</span></div>
+    <div><span class="lab">The vision: food</span><span class="ref">10.13–15</span><span class="qq">“Rise, Peter; kill, and eat.”&nbsp;.&nbsp;.&nbsp;.&nbsp;“What God hath cleansed, [that] call not thou common.”</span></div>
     <div><span class="lab">Applied to people</span><span class="ref">10.28</span><span class="qq">“God hath shewed me that I should not call any man common or unclean.”</span></div>
-    <div class="key"><span class="lab">The charge</span><span class="ref">11.3</span><span class="qq">“Thou wentest in to men uncircumcised, and <mark>didst eat with them</mark>.”</span></div>
+    <div class="key"><span class="lab">The charge: food again</span><span class="ref">11.3</span><span class="qq">“Thou wentest in to men uncircumcised, and <mark>didst eat with them</mark>.”</span></div>
   </div>
-  <dl class="read">
-    <div><dt>Observe</dt><dd>Peter applies the vision to people, but his critics accuse him of <strong>eating</strong>.</dd></div>
-    <div class="i"><dt>Interpret</dt><dd>Pao reads the unclean food as a figure for the Gentiles (140–41).</dd></div>
-    <div class="c"><dt>Connect</dt><dd>The Jerusalem council answers with a largely dietary code: idol meat, blood, strangled meat, with fornication (15.20, 29).</dd></div>
-  </dl>
-  <div class="synth"><span class="lab">Synthesis · Q2</span><p>Meals mark “inclusion and exclusion” (Douglas, qtd. in Pao 133). By chapter 16, the table already tests <strong>who can testify</strong> and <strong>who belongs</strong>.</p></div>
+  <div class="crit"><span class="lab">Critical comment</span><p>Watch the slippage. The vision is about food, Peter reads it as about people, and his critics bring it back to food. Acts will not let the Gentile question become abstract: Pao reads the unclean food as a figure for the Gentiles (140–41), and the council answers with food rules (15.20, 29). <strong>The table is where belonging is decided.</strong></p></div>
+  <div class="answer"><span class="lab">Answer to Section II</span><p>Before the “we,” the table tests <strong>who can testify</strong> (10.41) and <strong>who belongs</strong> (6.1; 11.3). Meals mark “inclusion and exclusion” (Douglas, qtd. in Pao 133).</p></div>
+  <p class="bridge"><span class="bl">To Section III</span><span class="bq">Once the voice appears at 16.10, does it go to this table?</span></p>
 </section>
 
-<!-- Q3a -->
-<section class="slide" aria-label="Slide 8">
-  <span class="no">8</span>
-  <p class="qline"><span class="qn">Q3</span><span class="qt">Where does the “we” go?</span><span class="qdots" aria-hidden="true"><i class="done"></i><i class="done"></i><i class="on"></i><i></i><i></i><i></i></span></p>
-  <h3>With Paul on the road and at the table; absent from jail and courtroom</h3>
+<!-- ============ SECTION III ============ -->
+<section class="slide opener" data-sec="3" aria-label="Slide 11">
+  <span class="no">11</span>
+  <div class="ohead"><span class="onum">III</span><span class="olab">Section III of VI · core question</span><span class="sdots" aria-hidden="true"><i class="done"></i><i class="done"></i><i class="on"></i><i></i><i></i><i></i></span></div>
+  <p class="from"><b>From Section II</b>The table tests who can testify and who belongs.</p>
+  <h3 class="core">Where does the “we” go?</h3>
+  <ol class="sub" aria-label="Slides in this section"><li><span class="n">Slide 12</span>Where is the voice present, and where absent?</li><li><span class="n">Slide 13</span>How does the voice speak when it arrives?</li><li><span class="n">Slide 14</span>Does hospitality alone summon the voice?</li></ol>
+  <p class="stake"><b>At stake</b>The thesis predicts presence where Paul is received and absence where he is alone. This section tests both.</p>
+</section>
+
+<section class="slide" data-sec="3" aria-label="Slide 12">
+  <span class="no">12</span>
+  <p class="sline"><span class="sn">III</span><span class="st">Where does the “we” go?</span><span class="sp">1 of 3</span><span class="sdots" aria-hidden="true"><i class="done"></i><i class="done"></i><i class="on"></i><i></i><i></i><i></i></span></p>
+  <h3>With Paul on the road and at table; absent from jail and courtroom</h3>
   <ol class="track" aria-label="Where Acts 16 to 28 is told in the first person plural">
     <li class="we"><span class="ref">16.10–17</span><span class="v">“we”</span><span>Troas to Philippi: Lydia “constrained us” (16.15)<span class="f">lodging</span></span></li>
     <li class="they"><span class="ref">16.18–20.4</span><span class="v">he, they</span><span>Philippi jail; the jailer’s meal (16.34); Greece and Asia<span class="f">meal without “we”</span></span></li>
     <li class="we"><span class="ref">20.5–15</span><span class="v">“we”</span><span>Troas: bread broken after midnight (20.11)<span class="f">bread</span></span></li>
     <li class="they"><span class="ref">20.16–38</span><span class="v">he, they</span><span>Miletus: Paul’s farewell to the Ephesian elders</span></li>
     <li class="we"><span class="ref">21.1–18</span><span class="v">“we”</span><span>Hosts at Tyre, Ptolemais, Philip’s house, Mnason’s (21.4–17)<span class="f">lodging</span></span></li>
-    <li class="they"><span class="ref">21.19–26.32</span><span class="v">he, they</span><span>Arrest and hearings in Jerusalem and Caesarea: Paul faces his accusers alone</span></li>
+    <li class="they"><span class="ref">21.19–26.32</span><span class="v">he, they</span><span>Arrest and hearings: Paul faces his accusers alone</span></li>
     <li class="we"><span class="ref">27.1–28.16</span><span class="v">“we”</span><span>The voyage: fasting, bread for 276, Malta, Puteoli<span class="f">bread</span><span class="f">lodging</span></span></li>
     <li class="they"><span class="ref">28.17–31</span><span class="v">he, they</span><span>Rome: Paul in “his own hired house” (28.30)</span></li>
   </ol>
-  <div class="synth"><span class="lab">Synthesis</span><p>The voice is present where Paul travels and is received. It withdraws where Paul stands alone.</p></div>
+  <div class="crit"><span class="lab">Critical comment</span><p>The pattern is clearest in what is missing. The voice that sails with Paul does not report the jail at Philippi or the hearings, two withdrawals Campbell notes as a problem for the eyewitness reading (75). Whatever the history, the narrative effect is plain: <strong>Paul faces judgment alone, while “we” belongs to travel and to houses.</strong></p></div>
+  <p class="bridge"><span class="bl">Next</span><span class="bq">When the voice is present, how does it speak?</span></p>
 </section>
 
-<!-- Q3b -->
-<section class="slide" aria-label="Slide 9">
-  <span class="no">9</span>
-  <p class="qline"><span class="qn">Q3</span><span class="qt">Where does the “we” go?</span><span class="qdots" aria-hidden="true"><i class="done"></i><i class="done"></i><i class="on"></i><i></i><i></i><i></i></span></p>
-  <h3>Whenever the “we” speaks, it speaks as a guest</h3>
+<section class="slide" data-sec="3" aria-label="Slide 13">
+  <span class="no">13</span>
+  <p class="sline"><span class="sn">III</span><span class="st">Where does the “we” go?</span><span class="sp">2 of 3</span><span class="sdots" aria-hidden="true"><i class="done"></i><i class="done"></i><i class="on"></i><i></i><i></i><i></i></span></p>
+  <h3>“Us” is always the one received</h3>
   <div class="qa">
     <div>
       <div class="q">“.&nbsp;.&nbsp;.&nbsp;come into my house, and abide [there]. And <mark>she constrained us</mark>.”<cite>Acts 16.15 · Lydia</cite></div>
       <div class="q">“.&nbsp;.&nbsp;.&nbsp;we entered into the house of Philip the evangelist, <mark>which was [one] of the seven</mark>; and abode with him.”<cite>Acts 21.8</cite></div>
     </div>
     <dl class="read">
-      <div><dt>Observe</dt><dd>“Us” is the object of hospitality: constrained us, received us, lodged us (16.15; 21.17; 28.7).</dd></div>
-      <div class="i"><dt>Interpret</dt><dd>The narrator speaks as one who is received, housed or fed.</dd></div>
-      <div class="c"><dt>Connect</dt><dd>Philip was chosen to serve tables (6.2, 5); Pao reads his title as proof that table and word belong together (139). Campbell notes Philip as Paul’s host (75).</dd></div>
+      <div><dt>Reading</dt><dd>“Us” is the object of hospitality: constrained us, received us, lodged us (16.15; 21.17; 28.7).</dd></div>
+      <div class="i"><dt>Host</dt><dd>Philip, chosen to serve tables (6.5), now hosts Paul (Campbell 75); Pao reads his title as joining table and word (139).</dd></div>
     </dl>
   </div>
-  <div class="chain" aria-label="The chain of hosts inside the we-passages">
-    <span class="chip act">Lydia<small>16.15</small></span><span class="ar">→</span><span class="chip act">Tyre, Ptolemais<small>21.4, 7</small></span><span class="ar">→</span><span class="chip act">Philip<small>21.8</small></span><span class="ar">→</span><span class="chip act">Mnason<small>21.16</small></span><span class="ar">→</span><span class="chip land">Sidon: a prisoner as guest<small>27.3</small></span><span class="ar">→</span><span class="chip act">Malta, Publius<small>28.2, 7</small></span><span class="ar">→</span><span class="chip act">Puteoli<small>28.14</small></span>
-  </div>
-  <p class="limits"><b>Limit</b>Hospitality alone does not summon the pronoun: Paul returns to Lydia’s house in the third person (16.40), and other meals (9.19; 16.34) and lodgings (10.48; 17.7; 18.3) lack the “we.” The claim is narrower: <strong>when the “we” speaks, it is a traveler being received.</strong></p>
+  <div class="crit"><span class="lab">Critical comment</span><p>Grammar makes the narrator a guest: in the we-passages “we” is never the host. And the circle closes on Philip <span class="nw"><span class="ref-s">slide 9</span>:</span> the companion eats at the house of a man Acts first made a table-server, then a preacher. <strong>The we-narrator enters the table of Section II as a guest.</strong></p></div>
+  <p class="bridge"><span class="bl">Next</span><span class="bq">But is it hospitality that summons the pronoun?</span></p>
 </section>
 
-<!-- Q4a: Troas -->
-<section class="slide" aria-label="Slide 10">
-  <span class="no">10</span>
-  <p class="qline"><span class="qn">Q4</span><span class="qt">What does bread mean at Troas and on the ship?</span><span class="qdots" aria-hidden="true"><i class="done"></i><i class="done"></i><i class="done"></i><i class="on"></i><i></i><i></i></span></p>
+<section class="slide" data-sec="3" aria-label="Slide 14">
+  <span class="no">14</span>
+  <p class="sline"><span class="sn">III</span><span class="st">Where does the “we” go?</span><span class="sp">3 of 3</span><span class="sdots" aria-hidden="true"><i class="done"></i><i class="done"></i><i class="on"></i><i></i><i></i><i></i></span></p>
+  <h3>Not hospitality alone: travel and welcome together</h3>
+  <div class="cols">
+    <div class="q">“And they went out of the prison, and <mark>entered into [the house of] Lydia</mark>: and when they had seen the brethren, they comforted them, and departed.”<cite>Acts 16.40 · Lydia again, told as “they”</cite></div>
+    <div class="q land">“And Julius courteously entreated Paul, and <mark>gave [him] liberty to go unto his friends to refresh himself</mark>.”<cite>Acts 27.3 · a prisoner treated as a guest, inside the “we”</cite></div>
+  </div>
+  <p class="limits"><b>Counterexamples</b>Lydia’s house without the “we” (16.40); other meals (9.19; 16.34) and lodgings (10.48; 17.7; 18.3) told in the third person.</p>
+  <div class="crit"><span class="lab">Critical comment</span><p>The counterexample sharpens the claim rather than sinking it. Hospitality is not sufficient; the pronoun needs a journey. What the we-passages share is <strong>a traveler received along the way</strong>, even a prisoner, which is exactly the posture of a guest.</p></div>
+  <div class="answer"><span class="lab">Answer to Section III</span><p>The “we” goes where Paul travels and is received, and withdraws where he stands alone: <strong>it speaks as a guest.</strong></p></div>
+  <p class="bridge"><span class="bl">To Section IV</span><span class="bq">Paul breaks bread only twice, both under the guest’s voice. What does that bread mean?</span></p>
+</section>
+
+<!-- ============ SECTION IV ============ -->
+<section class="slide opener" data-sec="4" aria-label="Slide 15">
+  <span class="no">15</span>
+  <div class="ohead"><span class="onum">IV</span><span class="olab">Section IV of VI · core question</span><span class="sdots" aria-hidden="true"><i class="done"></i><i class="done"></i><i class="done"></i><i class="on"></i><i></i><i></i></span></div>
+  <p class="from"><b>From Section III</b>The voice speaks as a traveler who is received: a guest.</p>
+  <h3 class="core">What does bread mean at Troas and on the ship?</h3>
+  <ol class="sub" aria-label="Slides in this section"><li><span class="n">Slide 16</span>Troas: why is the bread broken after the rescue?</li><li><span class="n">Slide 17</span>The ship: what does a fast of despair mean?</li><li><span class="n">Slide 18</span>After the meal, who is “we”?</li><li><span class="n">Slide 19</span>What do the two meals say together?</li></ol>
+  <p class="stake"><b>At stake</b>These are Paul’s only two breakings of bread. If both belong to a guest’s story, the guest thesis explains Acts’ meals, not just its pronouns.</p>
+</section>
+
+<section class="slide" data-sec="4" aria-label="Slide 16">
+  <span class="no">16</span>
+  <p class="sline"><span class="sn">IV</span><span class="st">What does bread mean at Troas and on the ship?</span><span class="sp">1 of 4</span><span class="sdots" aria-hidden="true"><i class="done"></i><i class="done"></i><i class="done"></i><i class="on"></i><i></i><i></i></span></p>
   <h3>Troas: the bread comes after the rescue</h3>
   <div class="steps">
-    <div><span class="lab">Talk</span><span class="ref">20.7</span><span class="qq">“continued his speech until midnight”</span></div>
+    <div><span class="lab">Gathered</span><span class="ref">20.7</span><span class="qq">“came together to break bread”</span></div>
     <div><span class="lab">Fall</span><span class="ref">20.9</span><span class="qq">“fell down from the third loft, and was taken up dead”</span></div>
     <div><span class="lab">Rescue</span><span class="ref">20.10</span><span class="qq">“his life is in him”</span></div>
     <div class="key"><span class="lab">Bread</span><span class="ref">20.11</span><span class="qq">“had broken bread, and eaten”</span></div>
     <div><span class="lab">Comfort</span><span class="ref">20.12</span><span class="qq">“they brought the young man alive”</span></div>
   </div>
-  <dl class="read">
-    <div><dt>Observe</dt><dd>The bread is broken not before the fall but <strong>after the rescue</strong>. Campbell traces the mood from festivity through tedium and distress to relief (76).</dd></div>
-    <div class="i"><dt>Interpret</dt><dd>The meal receives the young man back and confirms that the death has been undone.</dd></div>
-    <div class="c"><dt>Connect</dt><dd>An insiders’ meal: believers on “the first [day] of the week,” in an upper chamber that is not Paul’s. He presides as a visitor “ready to depart on the morrow” (20.7).</dd></div>
-  </dl>
-  <p class="tnote"><b>Text</b>The “we” opens and closes the visit (20.6, 13). The KJV tells the meal itself of “the disciples” (20.7); modern critical editions of the Greek (NA28) read “we” there too.</p>
+  <div class="crit"><span class="lab">Critical comment</span><p>The company gathers “to break bread” (20.7), yet the bread is broken only after the rescue. The delay turns a planned meal into <strong>thanks for a life given back</strong>; Campbell’s arc from festivity through tedium and distress to relief (76) ends at the table. Paul presides as a guest in an upper chamber not his own, “ready to depart on the morrow” (20.7, 8).</p></div>
+  <p class="tnote"><b>Text</b>The “we” opens and closes the visit (20.6, 13). The KJV tells the gathering of “the disciples” (20.7); modern critical editions (NA28) read “we” there too.</p>
+  <p class="bridge"><span class="bl">Next</span><span class="bq">On the ship, the order of rescue and bread is reversed. Why?</span></p>
 </section>
 
-<!-- Q4b: the ship -->
-<section class="slide" aria-label="Slide 11">
-  <span class="no">11</span>
-  <p class="qline"><span class="qn">Q4</span><span class="qt">What does bread mean at Troas and on the ship?</span><span class="qdots" aria-hidden="true"><i class="done"></i><i class="done"></i><i class="done"></i><i class="on"></i><i></i><i></i></span></p>
+<section class="slide" data-sec="4" aria-label="Slide 17">
+  <span class="no">17</span>
+  <p class="sline"><span class="sn">IV</span><span class="st">What does bread mean at Troas and on the ship?</span><span class="sp">2 of 4</span><span class="sdots" aria-hidden="true"><i class="done"></i><i class="done"></i><i class="done"></i><i class="on"></i><i></i><i></i></span></p>
   <h3>The ship: from a fast of despair to bread with thanks</h3>
   <div class="qa">
     <div>
@@ -611,18 +699,17 @@ footer{margin-top:36px;font-size:13px;color:var(--faint);border-top:1px solid va
       <div class="q land">“.&nbsp;.&nbsp;.&nbsp;<mark>for this is for your health</mark>&nbsp;.&nbsp;.&nbsp;.&nbsp;he took bread, and <mark>gave thanks to God</mark> in presence of them all&nbsp;.&nbsp;.&nbsp;.”<cite>Acts 27.34–35</cite></div>
     </div>
     <dl class="read">
-      <div><dt>Observe</dt><dd>In Acts, going without food marks a threshold: Saul’s three days (9.9), fasts before sending and ordaining (13.2–3; 14.23), the plotters’ vow (23.12).</dd></div>
-      <div class="i"><dt>Interpret</dt><dd>Here the threshold is death, and the fast is surrender. To eat is to expect a tomorrow.</dd></div>
-      <div class="c"><dt>Connect</dt><dd>Paul eats first and the others follow, in an act Campbell calls one “with eucharistic overtones” (82); neither he nor Pao names it a Eucharist (Campbell 82n39; Pao 137n49).</dd></div>
+      <div><dt>Reading</dt><dd>In Acts, going without food marks a threshold: Saul’s three days (9.9), the fasts before a sending and an ordination (13.2–3; 14.23), the plotters’ vow (23.12).</dd></div>
+      <div class="i"><dt>Scholars</dt><dd>Paul eats first and the rest follow, an act “with eucharistic overtones” (Campbell 82); neither he nor Pao calls it a Eucharist (82n39; Pao 137n49).</dd></div>
     </dl>
   </div>
-  <p class="tnote"><b>Text</b>“The fast was now already past” (27.9) dates the dangerous sailing season; it is not a fast kept on board.</p>
+  <div class="crit"><span class="lab">Critical comment</span><p>This fast is unlike the others in Acts. Theirs lead to a new life, a mission, or a murder; the sailors’ fast leads to nothing but the end they expect. Paul’s command to eat “for your health” turns food into hope: <strong>to eat is to expect a tomorrow.</strong></p></div>
+  <p class="bridge"><span class="bl">Next</span><span class="bq">Once they have eaten, who is “we”?</span></p>
 </section>
 
-<!-- Q4c: the meal makes the we -->
-<section class="slide" aria-label="Slide 12">
-  <span class="no">12</span>
-  <p class="qline"><span class="qn">Q4</span><span class="qt">What does bread mean at Troas and on the ship?</span><span class="qdots" aria-hidden="true"><i class="done"></i><i class="done"></i><i class="done"></i><i class="on"></i><i></i><i></i></span></p>
+<section class="slide" data-sec="4" aria-label="Slide 18">
+  <span class="no">18</span>
+  <p class="sline"><span class="sn">IV</span><span class="st">What does bread mean at Troas and on the ship?</span><span class="sp">3 of 4</span><span class="sdots" aria-hidden="true"><i class="done"></i><i class="done"></i><i class="done"></i><i class="on"></i><i></i><i></i></span></p>
   <h3>Bread for 276: the meal makes the “we”</h3>
   <div class="qa">
     <div>
@@ -633,17 +720,17 @@ footer{margin-top:36px;font-size:13px;color:var(--faint);border-top:1px solid va
       </div>
     </div>
     <dl class="read">
-      <div><dt>Observe</dt><dd>Only after they eat does Not-Paul count the company, and he counts himself in.</dd></div>
-      <div class="i"><dt>Interpret</dt><dd>The pronoun that meant Paul’s small party now covers soldiers, sailors and prisoners, most of them likely Gentiles.</dd></div>
-      <div class="c"><dt>Connect</dt><dd>Peter was charged for eating with “men uncircumcised” (11.3); on the ship no one raises the question. The witnesses who “did eat and drink with him” (10.41) become a narrator who eats with strangers.</dd></div>
+      <div><dt>Reading</dt><dd>Only after they eat does Not-Paul count the company, and he counts himself in.</dd></div>
+      <div class="i"><dt>Scope</dt><dd>“We” grows from Paul’s small party to soldiers, sailors and prisoners, most of them likely Gentiles.</dd></div>
     </dl>
   </div>
+  <div class="crit"><span class="lab">Critical comment</span><p>Two threads from Section II meet here. The charge of 11.3, eating with “men uncircumcised” <span class="nw"><span class="ref-s">slide 10</span>,</span> is settled in practice: no one raises it. And the grammar of 10.41 <span class="ref-s">slide 8</span> returns: <strong>a “we” that has eaten together can testify</strong>, now to the survival of strangers.</p></div>
+  <p class="bridge"><span class="bl">Next</span><span class="bq">Set the two meals side by side: what does the reversal show?</span></p>
 </section>
 
-<!-- Q4 synthesis -->
-<section class="slide" aria-label="Slide 13">
-  <span class="no">13</span>
-  <p class="qline syn"><span class="qn">Synthesis</span><span class="qt">Two meals, one pattern reversed</span><span class="qdots" aria-hidden="true"><i class="done"></i><i class="done"></i><i class="done"></i><i class="on"></i><i></i><i></i></span></p>
+<section class="slide" data-sec="4" aria-label="Slide 19">
+  <span class="no">19</span>
+  <p class="sline"><span class="sn">IV</span><span class="st">What does bread mean at Troas and on the ship?</span><span class="sp">4 of 4</span><span class="sdots" aria-hidden="true"><i class="done"></i><i class="done"></i><i class="done"></i><i class="on"></i><i></i><i></i></span></p>
   <h3>Bread at Troas celebrates a rescue; bread on the ship trusts in one</h3>
   <div class="tw">
   <table class="cmp">
@@ -653,18 +740,28 @@ footer{margin-top:36px;font-size:13px;color:var(--faint);border-top:1px solid va
       <tr><th scope="row">Where</th><td>An upper chamber, not Paul’s <span class="r">20.8</span></td><td>“a ship of Alexandria” <span class="r">27.6</span></td></tr>
       <tr><th scope="row">Order</th><td class="hl">Rescue, then bread</td><td class="hl">Bread, then rescue</td></tr>
       <tr><th scope="row">The bread says</th><td>Thanks for a life restored</td><td>Trust in a promise: “I believe God” <span class="r">27.25</span></td></tr>
-      <tr><th scope="row">The “we”</th><td>Frames the visit <span class="r">20.6, 13</span></td><td>Counts himself among the 276 <span class="r">27.37</span></td></tr>
     </tbody>
   </table>
   </div>
-  <div class="synth"><span class="lab">Synthesis · Q4</span><p>In both scenes a guest breaks the bread, and the bread becomes a sign that life has been kept, or will be.</p></div>
+  <div class="crit"><span class="lab">Critical comment</span><p>The reversal is the argument. Bread after rescue gives thanks; bread before rescue trusts. In both, a guest breaks bread in a space that is not his <span class="nw"><span class="ref-s">Section III</span>,</span> so the meals extend the guest thesis from grammar to action.</p></div>
+  <div class="answer"><span class="lab">Answer to Section IV</span><p>The bread a guest breaks is a sign that life has been kept, or will be.</p></div>
+  <p class="bridge"><span class="bl">To Section V</span><span class="bq">The ship meal has a famous model. How does Luke rewrite it?</span></p>
 </section>
 
-<!-- Q5: Homer -->
-<section class="slide" aria-label="Slide 14">
-  <span class="no">14</span>
-  <p class="qline"><span class="qn">Q5</span><span class="qt">How does Luke rewrite Homer’s feast?</span><span class="qdots" aria-hidden="true"><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i><i class="on"></i><i></i></span></p>
-  <h3>Homer’s fatal feast, reversed</h3>
+<!-- ============ SECTION V ============ -->
+<section class="slide opener" data-sec="5" aria-label="Slide 20">
+  <span class="no">20</span>
+  <div class="ohead"><span class="onum">V</span><span class="olab">Section V of VI · core question</span><span class="sdots" aria-hidden="true"><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i><i class="on"></i><i></i></span></div>
+  <p class="from"><b>From Section IV</b>On the ship, bread broken before the wreck trusts a promise.</p>
+  <h3 class="core">How does Luke rewrite Homer’s feast?</h3>
+  <ol class="sub" aria-label="Slides in this section"><li><span class="n">Slide 21</span>How do the two wrecks line up?</li><li><span class="n">Slide 22</span>What does MacDonald miss, and why does it matter?</li></ol>
+  <p class="stake"><b>At stake</b>MacDonald’s Homeric signal <span class="ref-s">slide 6</span> explained the pronoun. If Acts 27 answers <em>Odyssey</em> 12, it may also explain the meal.</p>
+</section>
+
+<section class="slide" data-sec="5" aria-label="Slide 21">
+  <span class="no">21</span>
+  <p class="sline"><span class="sn">V</span><span class="st">How does Luke rewrite Homer’s feast?</span><span class="sp">1 of 2</span><span class="sdots" aria-hidden="true"><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i><i class="on"></i><i></i></span></p>
+  <h3>Two wrecks, one meal in the same place</h3>
   <div class="tw">
   <table class="cmp">
     <thead><tr><th scope="col"></th><th scope="col"><em>Odyssey</em> 12</th><th scope="col">Acts 27</th></tr></thead>
@@ -672,39 +769,61 @@ footer{margin-top:36px;font-size:13px;color:var(--faint);border-top:1px solid va
       <tr><th scope="row">Voice</th><td>Odysseus tells his own wreck in the first person</td><td>Not-Paul tells Paul’s wreck as “we” <span class="r">MacDonald 96</span></td></tr>
       <tr><th scope="row">Warning</th><td>Odysseus warns the crew off the cattle of Helios</td><td>Paul warns of “hurt and much damage,” and is overruled <span class="r">27.10–11</span></td></tr>
       <tr><th scope="row">The meal</th><td>The hungry crew break their oath and eat the god’s cattle</td><td>Paul “gave thanks to God” and eats; all follow <span class="r">27.35–36</span></td></tr>
-      <tr><th scope="row">Posture</th><td class="hl">Disobedience</td><td class="hl">Thanksgiving and trust <span class="r">27.25</span></td></tr>
       <tr><th scope="row">Outcome</th><td>Zeus’s storm drowns all but Odysseus <span class="r">MacDonald 97n49, 106–07</span></td><td>“they escaped all safe to land” <span class="r">27.44; MacDonald 107</span></td></tr>
     </tbody>
   </table>
   </div>
-  <p class="tnote"><b>Echo</b>As Alcinous sends Odysseus home with provisions, the Maltese “laded [us] with such things as were necessary” (28.10; MacDonald 103). <b>Note</b>MacDonald compares the wrecks and their outcomes, not the meals; the contrast of meals is this talk’s claim.</p>
-  <div class="synth"><span class="lab">Synthesis · Q5</span><p>Homer’s forbidden feast destroys the companions; Luke’s thankful meal keeps them alive.</p></div>
+  <p class="tnote"><b>Echo</b>As Alcinous sends Odysseus home with provisions, the Maltese “laded [us] with such things as were necessary” (28.10; MacDonald 103).</p>
+  <div class="crit"><span class="lab">Critical comment</span><p>MacDonald’s parallels are structural: first-person narration, two wrecks, a hospitable island (95–96, 102–03). Lined up, they place <strong>a meal in the same position in both stories</strong>, before the wreck, with opposite results.</p></div>
+  <p class="bridge"><span class="bl">Next</span><span class="bq">If the meals sit in the same place, what makes the outcomes differ?</span></p>
 </section>
 
-<!-- Q6: Rome -->
-<section class="slide" aria-label="Slide 15">
-  <span class="no">15</span>
-  <p class="qline"><span class="qn">Q6</span><span class="qt">Why does the “we” fall silent in Rome?</span><span class="qdots" aria-hidden="true"><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i><i class="on"></i></span></p>
-  <h3>Rome: the guest’s voice ends where Paul becomes a householder</h3>
+<section class="slide" data-sec="5" aria-label="Slide 22">
+  <span class="no">22</span>
+  <p class="sline"><span class="sn">V</span><span class="st">How does Luke rewrite Homer’s feast?</span><span class="sp">2 of 2</span><span class="sdots" aria-hidden="true"><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i><i class="on"></i><i></i></span></p>
+  <h3>The difference is the posture of eating</h3>
+  <div class="vs">
+    <div><h4>Homer’s crew</h4><p>They eat what is forbidden, breaking an oath to their captain.</p><p>The feast ends in a storm that drowns them.</p></div>
+    <span class="mid" aria-hidden="true">⇄</span>
+    <div class="good"><h4>Paul’s company</h4><p>They eat after thanks: “I believe God, that it shall be even as it was told me” (27.25).</p><p>“They escaped all safe to land” (27.44).</p></div>
+  </div>
+  <div class="crit"><span class="lab">Critical comment</span><p>MacDonald contrasts the outcomes, noting that Paul’s God saves all 276 (107), but he does not compare the meals; that comparison is this talk’s claim. It moves the difference from the gods’ favor to <strong>the act of eating</strong>: disobedience against thanksgiving. And the “we” sits at Luke’s table, not Homer’s <span class="nw"><span class="ref-s">slide 18</span>.</span></p></div>
+  <div class="answer"><span class="lab">Answer to Section V</span><p>Homer’s forbidden feast destroys the companions; Luke’s thankful meal keeps them alive.</p></div>
+  <p class="bridge"><span class="bl">To Section VI</span><span class="bq">Saved and fed on Malta, the company reaches Rome, where the voice stops. Why there?</span></p>
+</section>
+
+<!-- ============ SECTION VI ============ -->
+<section class="slide opener" data-sec="6" aria-label="Slide 23">
+  <span class="no">23</span>
+  <div class="ohead"><span class="onum">VI</span><span class="olab">Section VI of VI · core question</span><span class="sdots" aria-hidden="true"><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i><i class="on"></i></span></div>
+  <p class="from"><b>From Section V</b>The thankful meal keeps the company alive; Malta receives them as guests (28.2, 7, 10).</p>
+  <h3 class="core">Why does the “we” fall silent in Rome?</h3>
+  <ol class="sub" aria-label="Slides in this section"><li><span class="n">Slide 24</span>Where exactly does the voice stop?</li><li><span class="n">Slide 25</span>What passes to the reader?</li></ol>
+  <p class="stake"><b>At stake</b>The thesis’s last prediction <span class="nw"><span class="ref-s">slide 3</span>:</span> a guest’s voice should end where hosting begins.</p>
+</section>
+
+<section class="slide" data-sec="6" aria-label="Slide 24">
+  <span class="no">24</span>
+  <p class="sline"><span class="sn">VI</span><span class="st">Why does the “we” fall silent in Rome?</span><span class="sp">1 of 2</span><span class="sdots" aria-hidden="true"><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i><i class="on"></i></span></p>
+  <h3>The guest’s voice ends where Paul becomes a householder</h3>
   <div class="qa">
     <div>
       <div class="q">“And <mark>when we came to Rome</mark>, the centurion delivered the prisoners to the captain of the guard: but <mark>Paul was suffered to dwell by himself</mark> with a soldier that kept him.”<cite>Acts 28.16 · the last “we”</cite></div>
       <div class="q land">“And Paul dwelt two whole years in his own hired house, and <mark>received all that came in unto him</mark>”<cite>Acts 28.30</cite></div>
     </div>
     <dl class="read">
-      <div><dt>Observe</dt><dd>The last “we” and Paul’s own dwelling share one verse.</dd></div>
-      <div class="i"><dt>Interpret</dt><dd>Hospitality changes direction: now others come to Paul (28.17, 23, 30).</dd></div>
-      <div class="c"><dt>Connect</dt><dd>At Troas and on the ship Paul presided in spaces not his own: an upper chamber and “a ship of Alexandria” (20.8; 27.6).</dd></div>
+      <div><dt>Reading</dt><dd>The last “we” and Paul’s own dwelling share one verse.</dd></div>
+      <div class="i"><dt>Reversal</dt><dd>Hospitality changes direction: now others come to Paul (28.17, 23, 30).</dd></div>
     </dl>
   </div>
-  <div class="synth"><span class="lab">Synthesis · Q6</span><p>A guest needs a journey and a host. With a house of his own, Paul has no road left to share and no table at which to be received, so the companion has nothing more to tell as “we.”</p></div>
+  <div class="crit"><span class="lab">Critical comment</span><p>The prediction holds. At Troas and on the ship Paul presided in spaces not his own <span class="nw"><span class="ref-s">slide 19</span>;</span> in Rome, for the first time, he is the host. <strong>A guest needs a journey and a host</strong>, so the companion has nothing more to tell as “we.”</p></div>
+  <p class="bridge"><span class="bl">Next</span><span class="bq">If the voice falls silent, what has it left behind?</span></p>
 </section>
 
-<!-- overall synthesis -->
-<section class="slide" aria-label="Slide 16">
-  <span class="no">16</span>
-  <p class="qline syn"><span class="qn">Synthesis</span><span class="qt">Q1 to Q6 together</span><span class="qdots" aria-hidden="true"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i></span></p>
-  <h3>The table widens, and the “we” is there to witness it</h3>
+<section class="slide" data-sec="6" aria-label="Slide 25">
+  <span class="no">25</span>
+  <p class="sline"><span class="sn">VI</span><span class="st">Why does the “we” fall silent in Rome?</span><span class="sp">2 of 2</span><span class="sdots" aria-hidden="true"><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i><i class="done"></i><i class="on"></i></span></p>
+  <h3>The table widens, and its empty place passes to the reader</h3>
   <div class="widen" aria-label="The tables of the we-passages, from a single house to an open house">
     <div><span class="ref">16.15</span><b>Lydia’s house</b>“she constrained us”</div>
     <div><span class="ref">20.11</span><b>Troas</b>bread for a restored community</div>
@@ -712,21 +831,34 @@ footer{margin-top:36px;font-size:13px;color:var(--faint);border-top:1px solid va
     <div><span class="ref">27.35–37</span><b>The ship</b>276 strangers eat</div>
     <div class="end"><span class="ref">28.30</span><b>Rome</b>an open house; the “we” is silent</div>
   </div>
-  <div class="cols">
-    <div class="synth"><span class="lab">Witness</span><p>Acts makes the table the test of who can testify (10.41) and who belongs (2.46; 6.1; 11.3; 15.29). Not-Paul’s authority, like the apostles’, is that of someone who <strong>ate with the people he describes</strong>.</p></div>
-    <div class="synth"><span class="lab">Reader</span><p>First-person plural narration “draws readers into the story” (Campbell 90). When the “we” falls silent at Paul’s open door, the place Not-Paul leaves <strong>passes to the reader</strong>.</p></div>
-  </div>
+  <div class="crit"><span class="lab">Critical comment</span><p>Not-Paul’s authority is the apostles’ kind: he <strong>ate with the people he describes</strong> (10.41). And first-person plural narration “draws readers into the story” (Campbell 90). When the “we” falls silent at a door open to “all that came in” (28.30), its place at the table is left to the reader.</p></div>
+  <div class="answer"><span class="lab">Answer to Section VI</span><p>The “we” ends where Paul becomes host; its seat at the table passes to the reader.</p></div>
 </section>
 
-<!-- conclusion -->
-<section class="slide" aria-label="Slide 17">
-  <span class="no">17</span>
+<!-- ============ CONCLUSION ============ -->
+<section class="slide" aria-label="Slide 26">
+  <span class="no">26</span>
+  <p class="kicker">Conclusion · six answers, one argument</p>
+  <h3>Each answer raised the next question</h3>
+  <ol class="argchain">
+    <li><span class="an">I</span><span class="at">The “we” is a literary voice, an unnamed companion.<span class="so">so read it by where it goes and what it meets</span></span></li>
+    <li><span class="an">II</span><span class="at">In Acts the table decides who can testify and who belongs.<span class="so">so a voice that reaches the table inherits that test</span></span></li>
+    <li><span class="an">III</span><span class="at">The voice goes where Paul travels and is received: a guest.<span class="so">so Paul’s two breakings of bread are a guest’s meals</span></span></li>
+    <li><span class="an">IV</span><span class="at">A guest’s bread signs life kept, at Troas, or to be kept, on the ship.<span class="so">and the ship meal answers Homer</span></span></li>
+    <li><span class="an">V</span><span class="at">Thanksgiving, not disobedience: Luke’s meal keeps the company alive.<span class="so">so the guest reaches Rome</span></span></li>
+    <li><span class="an">VI</span><span class="at">Paul becomes host, the voice falls silent, and its place passes to the reader.</span></li>
+  </ol>
+  <div class="crit"><span class="lab">Critical comment</span><p>The argument stands or falls with Section III: if the we-passages did not consistently cast the narrator as a received traveler, the meals would be coincidences. The counterexamples narrow the claim but do not break it.</p></div>
+</section>
+
+<section class="slide" aria-label="Slide 27">
+  <span class="no">27</span>
   <p class="kicker">Conclusion</p>
   <h3>The narrator at table</h3>
   <p class="claim">The “we” of Acts speaks as a guest. It appears where Paul is housed and fed, it frames the only two scenes in which Paul breaks bread, and on the ship it sits at a meal that reverses Homer’s fatal feast.</p>
   <p class="kicker" style="margin-top:1.1em">For discussion</p>
   <ol class="qs">
-    <li>Does the “we” matter more as a <strong>witness</strong> or as a <strong>guest</strong>?</li>
+    <li>Does the “we” matter more as a <strong>witness</strong> (Section II) or as a <strong>guest</strong> (Section III)?</li>
     <li>Paul returns to Lydia’s house without the “we” (16.40). If hospitality alone does not summon the pronoun, what does: travel, danger, or both?</li>
     <li>On the ship, bread comes before the rescue. Is Paul’s meal an act of faith, of leadership, or of plain survival?</li>
   </ol>
