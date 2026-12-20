@@ -38,6 +38,7 @@ const TYPES_SRC = typesSource(tmp);
 const buildAs = (src, exam, key) => execFileSync(process.execPath, [join(FINAL, 'tools', 'build.mjs'), src, '--exam', exam, '--key', key, '--out', exams], { encoding: 'utf8' });
 buildAs(TYPES_SRC, 'mock-44201', KEY_TYPES);
 buildAs(join(FINAL, 'tools', 'demo', 'exam.json'), 'spare', KEY_DEMO);      // on the site, linked from no class page
+buildAs(join(FINAL, 'tools', 'demo', 'exam.json'), 'final-44201', KEY_DEMO); // 44201's final (Week 16); its mock is Week 15
 const NTYPES = Object.keys(answerSheet(TYPES_SRC).A).length;
 const PASS = 'a long teacher phrase';
 const gas = makeGas(exams);
@@ -53,6 +54,8 @@ gas.setSetting('Exam key', KEY_DEMO);
 assert.equal(T('check', { op: 'op00000002' }).keyOk, true);
 const keptRow = () => gas.sheet('Settings').rows.findIndex((r) => r && String(r[0]).toLowerCase() === 'exam key mock-44201');
 assert.ok(keptRow() > 0, 'the server kept the key of mock-44201');
+gas.sheet('Settings').appendRow(['Exam key final-44201', KEY_DEMO, '']);   // a key row put in by hand, as for any earlier exam
+gas.cache.delete('settings');
 
 // The repository as GitHub lists it: the site's files, with the test exams in final/exams/.
 const tree = [];
@@ -108,7 +111,9 @@ try {
     // Weeks as on the class pages.
     const w = await page.locator('#plist .pcls:has(h3 a[href="84202/"]) .pweek', { has: page.locator('button.pi[data-id="q:84202/reading-quiz-14.html"]') }).locator('.w').textContent();
     assert.match(w, /Week 14/);
+    // The exam page is linked twice from 44201: "mock" (Week 15) and "final" (Week 16) each open their own exam folder.
     assert.match(await page.locator('#plist .pcls:has(h3 a[href="44201/"]) .pweek', { has: page.locator('button.pi[data-id="e:mock-44201"]') }).locator('.w').textContent(), /Week 15/);
+    assert.match(await page.locator('#plist .pcls:has(h3 a[href="44201/"]) .pweek', { has: page.locator('button.pi[data-id="e:final-44201"]') }).locator('.w').textContent(), /Week 16/);
     // A link to one passage of a three-passage test says so (84202, Week 11).
     const one = pi(page, 'q:89154/reading-test-10.html', '84202');
     assert.equal(await one.getAttribute('data-pass'), '1');
