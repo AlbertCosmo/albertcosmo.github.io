@@ -72,7 +72,7 @@
   <a class="back" href="./">Back to the course page</a>
   <p class="course">English Enrichment (F26) &middot; Class 89154</p>
   <h1>Final Exam: Listening</h1>
-  <p class="lead">For the teacher only. The recordings play in the same order as the printed paper: Recording 1 is Questions 1&ndash;5, and so on.</p>
+  <p class="lead">For the teacher only. The recordings play in the same order as the printed paper: Recording 1 is Questions 1&ndash;5, and so on. After the listening, a 50-minute clock runs for the reading.</p>
 
   <section class="card" id="lock">
     <form id="pinForm" autocomplete="off">
@@ -92,13 +92,13 @@
       <div class="phase" id="phase">Ready</div>
       <div class="bar"><i id="fill"></i></div>
       <div class="plan" id="plan"></div>
-      <div class="seek">
+      <div class="seek" id="seekBox">
         <label for="seek">Recording</label>
         <span id="pos">0:00</span>
         <input type="range" id="seek" min="0" max="60" step="0.1" value="0" aria-label="Position in the recording">
         <span id="dur">0:00</span>
       </div>
-      <div class="row center">
+      <div class="row center" id="jumpBox">
         <button class="btn" id="back5" type="button">Back 5 s</button>
         <button class="btn" id="fwd5" type="button">Forward 5 s</button>
       </div>
@@ -106,12 +106,12 @@
         <button class="btn main" id="start" type="button">Start</button>
         <button class="btn" id="pause" type="button" disabled>Pause</button>
         <button class="btn" id="prev" type="button">Previous</button>
-        <button class="btn" id="next" type="button">Next recording</button>
+        <button class="btn" id="next" type="button">Next</button>
       </div>
     </div>
     <div class="card">
       <ol class="list" id="list"></ol>
-      <p class="note">Start plays the recording once. As soon as it ends, a 5-minute clock starts for the answers. When the 5 minutes are up, the next recording plays by itself. Pause stops the clock and the sound; Space also pauses. Previous and Next recording start that recording from the beginning, paused. Drag the recording bar, or use Back 5 s and Forward 5 s, to move to any point of the recording; moving back during the answer time plays the recording again from there, and the 5 minutes start again when it ends.</p>
+      <p class="note">Start plays the recording once. As soon as it ends, a 5-minute clock starts for the answers. When the 5 minutes are up, the next recording plays by itself. After the fifth recording&rsquo;s 5 minutes, the 50-minute reading clock starts by itself. Pause stops the clock and the sound; Space also pauses. Previous and Next go to that recording (or to the reading clock) from the beginning, paused. Drag the recording bar, or use Back 5 s and Forward 5 s, to move to any point of the recording; moving back during the answer time plays the recording again from there, and the 5 minutes start again when it ends.</p>
     </div>
   </section>
 </div>
@@ -119,7 +119,7 @@
 <script>
 (function(){
   const M = {"salt":"OkYvNZ5Ky34jXdpxZAinQA==","iter":600000,"check":{"iv":"ywD8jS7aOu6Rmhf8","ct":"B0VzC7bqDTu86y6TS6cpQRcXDDIhfRhFStI1k7AQzv2IqcLVuw=="},"files":[{"no":1,"title":"Strike a Chord","questions":"1–5","file":"recording-1.bin","iv":"WVZDRS5j8uBOerWQ","sha256":"f8d3860204adbb01dc61bb7f2a68f02014916adda0ab903b754ecaa105a5f7ba","bytes":1294080},{"no":2,"title":"Hold Your Horses","questions":"6–10","file":"recording-2.bin","iv":"+BRQ0tUqwsuqHJFD","sha256":"8017598e30ee0106242d01574947c59d6c573595e1b5248e62d2b8a809188ef2","bytes":1309619},{"no":3,"title":"Pie in the Sky","questions":"11–15","file":"recording-3.bin","iv":"06xh+AZjdPvu3/Xp","sha256":"4a34bce89cc7b3be01c51375346b4d38814b741f837844f15402c5ad484eab5d","bytes":1321505},{"no":4,"title":"Dish It Out, But Can’t Take It","questions":"16–20","file":"recording-4.bin","iv":"LvTfZepUr4v1+wm1","sha256":"5fca121fec32dd8d34ee6377c6df58a191fce3f960d5895499051c592cf3500b","bytes":1313641},{"no":5,"title":"On the Ball","questions":"21–25","file":"recording-5.bin","iv":"GHCYh+/EggcsOAXA","sha256":"76c2188d20b51e81904a3eb6520bd2f3f0d18d279b191c836d850c6db4703653","bytes":1312796}]};
-  const ANSWER = 300;
+  const ANSWER = 300, READING = 3000;
   const $ = id => document.getElementById(id);
   const u8 = b => Uint8Array.from(atob(b), c => c.charCodeAt(0));
   const tracks = [];  // {url, dur}
@@ -161,12 +161,17 @@
   function buildList(){
     $('list').innerHTML = M.files.map((f, i) =>
       '<li id="li' + i + '"><span class="n">Recording ' + f.no + '</span><span class="t">' + f.title +
-      '</span><span class="s">Questions ' + f.questions + '</span></li>').join('');
+      '</span><span class="s">Questions ' + f.questions + '</span></li>').join('') +
+      '<li id="li' + M.files.length + '"><span class="n">Reading</span><span class="t">Five passages, 50 minutes</span><span class="s">Questions 26\u201350</span></li>';
   }
   // One recording: it plays once from the start, then the 5-minute answer clock starts.
-  const len = i => tracks[i].dur;
-  const total = i => len(i) + ANSWER;
+  // The last stage, after the five recordings, is the 50-minute reading clock.
+  const LAST = () => M.files.length;
+  const isR = i => i === LAST();
+  const len = i => isR(i) ? 0 : tracks[i].dur;
+  const total = i => isR(i) ? READING : len(i) + ANSWER;
   function phaseAt(i, s){
+    if (isR(i)) return s < READING ? {name:'Reading time', play:null, left:READING - s} : {name:'Time is up', play:null, left:0};
     const d = len(i);
     if (s < d) return {name:'Recording playing', play:s, left:d - s};
     if (s < d + ANSWER) return {name:'Answer time', play:null, left:d + ANSWER - s};
@@ -175,6 +180,7 @@
   const pos = s => { s = Math.max(0, Math.floor(s)); return Math.floor(s/60) + ':' + String(s%60).padStart(2,'0'); };
   let dragging = false;
   function seekTo(v){
+    if (isR(cur)) return;
     const d = len(cur);
     t = Math.max(0, Math.min(v, d)); finished = false;
     audio.currentTime = Math.min(t, tracks[cur].dur);
@@ -185,23 +191,34 @@
 
   function load(i){
     cur = i; t = 0; finished = false;
-    audio.pause(); audio.src = tracks[i].url; audio.load();
+    audio.pause();
+    for (let k = 0; k <= LAST(); k++){ const li = $('li' + k); li.classList.toggle('on', k === i); li.classList.toggle('done', k < i); }
+    $('prev').disabled = i === 0; $('next').disabled = i === LAST();
+    $('seekBox').hidden = $('jumpBox').hidden = isR(i);
+    if (isR(i)){
+      audio.removeAttribute('src'); audio.load();
+      $('which').textContent = 'Section 2';
+      $('title').textContent = 'Reading';
+      $('qs').textContent = 'Questions 26\u201350';
+      $('plan').textContent = '50 minutes for the five reading passages.';
+      draw(); return;
+    }
+    audio.src = tracks[i].url; audio.load();
     const f = M.files[i];
     $('which').textContent = 'Recording ' + f.no + ' of ' + M.files.length;
     $('title').textContent = f.title;
     $('qs').textContent = 'Questions ' + f.questions;
     $('plan').textContent = 'The recording plays (' + mmss(len(i)) + '), then 5:00 to answer. Then the next recording starts.';
-    M.files.forEach((_, k) => { const li = $('li' + k); li.classList.toggle('on', k === i); li.classList.toggle('done', k < i); });
     $('seek').max = len(i).toFixed(1); $('dur').textContent = pos(len(i));
-    $('prev').disabled = i === 0; $('next').disabled = i === M.files.length - 1;
     draw();
   }
   function draw(){
     const ph = phaseAt(cur, t);
     $('clock').textContent = mmss(ph.left);
-    $('phase').textContent = finished ? 'Listening section finished' : (running ? ph.name : (t > 0 ? 'Paused: ' + ph.name.toLowerCase() : 'Ready'));
+    $('phase').textContent = finished ? 'Reading time is up. The exam is over.' : (running ? ph.name : (t > 0 ? 'Paused: ' + ph.name.toLowerCase() : 'Ready'));
     $('phase').className = 'phase' + (ph.play !== null && running ? ' play' : '');
     document.body.dataset.audio = audio.paused ? 'paused' : 'playing';
+    if (isR(cur)){ $('fill').style.width = (Math.min(t, READING) / READING * 100) + '%'; return; }
     const d = len(cur);
     if (!dragging) $('seek').value = Math.min(t, d);
     $('pos').textContent = pos(Math.min(t, d));
@@ -209,7 +226,7 @@
   }
   function sync(){
     const ph = phaseAt(cur, t);
-    if (running && ph.play !== null){
+    if (running && ph.play !== null && !isR(cur)){
       if (Math.abs(audio.currentTime - ph.play) > 0.6) audio.currentTime = Math.min(ph.play, tracks[cur].dur);
       if (audio.paused && !audio.ended) audio.play().catch(() => {});
     } else if (!audio.paused){ audio.pause(); }
@@ -218,7 +235,7 @@
     if (!running) return;
     const now = performance.now(); t += (now - last) / 1000; last = now;
     if (t >= total(cur)){
-      if (cur < M.files.length - 1){ load(cur + 1); }
+      if (cur < LAST()){ load(cur + 1); }
       else { t = total(cur); running = false; clearInterval(raf); finished = true; audio.pause(); controls(); releaseLock(); draw(); return; }
     }
     sync(); draw();
@@ -241,7 +258,7 @@
   $('start').addEventListener('click', go);
   $('pause').addEventListener('click', stop);
   $('prev').addEventListener('click', () => jump(Math.max(0, cur - 1)));
-  $('next').addEventListener('click', () => jump(Math.min(M.files.length - 1, cur + 1)));
+  $('next').addEventListener('click', () => jump(Math.min(LAST(), cur + 1)));
   document.addEventListener('keydown', e => {
     if ($('player').hidden || e.code !== 'Space' || e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
     e.preventDefault(); running ? stop() : go();
