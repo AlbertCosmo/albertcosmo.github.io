@@ -85,7 +85,7 @@
       <div class="which" id="which"></div>
       <h2 id="title"></h2>
       <div class="qs" id="qs"></div>
-      <div class="clock" id="clock" aria-live="off">5:00</div>
+      <div class="clock" id="clock" aria-live="off">0:00</div>
       <div class="phase" id="phase">Ready</div>
       <div class="bar"><i id="fill"></i></div>
       <div class="plan" id="plan"></div>
@@ -98,7 +98,7 @@
     </div>
     <div class="card">
       <ol class="list" id="list"></ol>
-      <p class="note">Each recording has 5 minutes: 30 seconds to read the questions, the recording, a 15-second pause, the recording again, then time to finish the answers. When the 5 minutes are up, the next recording starts by itself. Pause stops the clock and the sound; Space also pauses. Previous and Next recording start that recording from the beginning, paused.</p>
+      <p class="note">Start plays the recording once. As soon as it ends, a 5-minute clock starts for the answers. When the 5 minutes are up, the next recording plays by itself. Pause stops the clock and the sound; Space also pauses. Previous and Next recording start that recording from the beginning, paused.</p>
     </div>
   </section>
 </div>
@@ -106,7 +106,7 @@
 <script>
 (function(){
   const M = {"salt":"OkYvNZ5Ky34jXdpxZAinQA==","iter":600000,"check":{"iv":"ywD8jS7aOu6Rmhf8","ct":"B0VzC7bqDTu86y6TS6cpQRcXDDIhfRhFStI1k7AQzv2IqcLVuw=="},"files":[{"no":1,"title":"Strike a Chord","questions":"1–5","file":"recording-1.bin","iv":"WVZDRS5j8uBOerWQ","sha256":"f8d3860204adbb01dc61bb7f2a68f02014916adda0ab903b754ecaa105a5f7ba","bytes":1294080},{"no":2,"title":"Hold Your Horses","questions":"6–10","file":"recording-2.bin","iv":"+BRQ0tUqwsuqHJFD","sha256":"8017598e30ee0106242d01574947c59d6c573595e1b5248e62d2b8a809188ef2","bytes":1309619},{"no":3,"title":"Pie in the Sky","questions":"11–15","file":"recording-3.bin","iv":"06xh+AZjdPvu3/Xp","sha256":"4a34bce89cc7b3be01c51375346b4d38814b741f837844f15402c5ad484eab5d","bytes":1321505},{"no":4,"title":"Dish It Out, But Can’t Take It","questions":"16–20","file":"recording-4.bin","iv":"LvTfZepUr4v1+wm1","sha256":"5fca121fec32dd8d34ee6377c6df58a191fce3f960d5895499051c592cf3500b","bytes":1313641},{"no":5,"title":"On the Ball","questions":"21–25","file":"recording-5.bin","iv":"GHCYh+/EggcsOAXA","sha256":"76c2188d20b51e81904a3eb6520bd2f3f0d18d279b191c836d850c6db4703653","bytes":1312796}]};
-  const SLOT = 300, READ = 30, GAP = 15;
+  const ANSWER = 300;
   const $ = id => document.getElementById(id);
   const u8 = b => Uint8Array.from(atob(b), c => c.charCodeAt(0));
   const tracks = [];  // {url, dur}
@@ -150,47 +150,41 @@
       '<li id="li' + i + '"><span class="n">Recording ' + f.no + '</span><span class="t">' + f.title +
       '</span><span class="s">Questions ' + f.questions + '</span></li>').join('');
   }
-  // The plan for one slot, in seconds from its start.
-  function plan(i){
-    const d = Math.ceil(tracks[i].dur);
-    const p1 = READ, e1 = p1 + d, p2 = e1 + GAP, e2 = p2 + d;
-    return {p1, e1, p2, e2};
-  }
+  // One recording: it plays once from the start, then the 5-minute answer clock starts.
+  const len = i => tracks[i].dur;
+  const total = i => len(i) + ANSWER;
   function phaseAt(i, s){
-    const p = plan(i);
-    if (s < p.p1) return {name:'Read the questions', play:null};
-    if (s < p.e1) return {name:'First play', play:s - p.p1};
-    if (s < p.p2) return {name:'Pause', play:null};
-    if (s < p.e2) return {name:'Second play', play:s - p.p2};
-    if (s < SLOT) return {name:'Finish your answers', play:null};
-    return {name:'Time is up', play:null};
+    const d = len(i);
+    if (s < d) return {name:'Recording playing', play:s, left:d - s};
+    if (s < d + ANSWER) return {name:'Answer time', play:null, left:d + ANSWER - s};
+    return {name:'Time is up', play:null, left:0};
   }
   const mmss = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s/60) + ':' + String(s%60).padStart(2,'0'); };
 
   function load(i){
     cur = i; t = 0; finished = false;
     audio.pause(); audio.src = tracks[i].url; audio.load();
-    const f = M.files[i], p = plan(i);
+    const f = M.files[i];
     $('which').textContent = 'Recording ' + f.no + ' of ' + M.files.length;
     $('title').textContent = f.title;
     $('qs').textContent = 'Questions ' + f.questions;
-    $('plan').textContent = 'Read 0:00 to ' + mmss(p.p1) + ' \u00b7 first play to ' + mmss(p.e1) +
-      ' \u00b7 second play ' + mmss(p.p2) + ' to ' + mmss(p.e2) + ' \u00b7 answers to 5:00';
+    $('plan').textContent = 'The recording plays (' + mmss(len(i)) + '), then 5:00 to answer. Then the next recording starts.';
     M.files.forEach((_, k) => { const li = $('li' + k); li.classList.toggle('on', k === i); li.classList.toggle('done', k < i); });
     $('prev').disabled = i === 0; $('next').disabled = i === M.files.length - 1;
     draw();
   }
   function draw(){
     const ph = phaseAt(cur, t);
-    $('clock').textContent = mmss(SLOT - t);
+    $('clock').textContent = mmss(ph.left);
     $('phase').textContent = finished ? 'Listening section finished' : (running ? ph.name : (t > 0 ? 'Paused: ' + ph.name.toLowerCase() : 'Ready'));
     $('phase').className = 'phase' + (ph.play !== null && running ? ' play' : '');
     document.body.dataset.audio = audio.paused ? 'paused' : 'playing';
-    $('fill').style.width = (Math.min(t, SLOT) / SLOT * 100) + '%';
+    const d = len(cur);
+    $('fill').style.width = (t < d ? t / d * 100 : Math.min(t - d, ANSWER) / ANSWER * 100) + '%';
   }
   function sync(){
     const ph = phaseAt(cur, t);
-    if (running && ph.play !== null){
+    if (running && ph.play !== null && !audio.ended){
       if (audio.paused || Math.abs(audio.currentTime - ph.play) > 0.6){
         if (Math.abs(audio.currentTime - ph.play) > 0.6) audio.currentTime = Math.min(ph.play, tracks[cur].dur);
         if (audio.paused) audio.play().catch(() => {});
@@ -200,9 +194,9 @@
   function tick(){
     if (!running) return;
     const now = performance.now(); t += (now - last) / 1000; last = now;
-    if (t >= SLOT){
+    if (t >= total(cur)){
       if (cur < M.files.length - 1){ load(cur + 1); }
-      else { t = SLOT; running = false; clearInterval(raf); finished = true; audio.pause(); controls(); releaseLock(); draw(); return; }
+      else { t = total(cur); running = false; clearInterval(raf); finished = true; audio.pause(); controls(); releaseLock(); draw(); return; }
     }
     sync(); draw();
   }
