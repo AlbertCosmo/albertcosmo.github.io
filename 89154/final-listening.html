@@ -1,0 +1,232 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex, nofollow">
+<title>Final Exam Listening, 89154</title>
+<style>
+  :root{
+    --bg:#fbfaf8; --ink:#0d0d0d; --mute:#3f3e3b; --faint:#67655f;
+    --rule:#ddd9d3; --accent:#6b1723; --card:#ffffff; --bad:#b42318; --ok:#1e7a3c;
+  }
+  @media (prefers-color-scheme: dark){
+    :root{ --bg:#141414; --ink:#f5f3f0; --mute:#c8c6c2; --faint:#a09e9a;
+           --rule:#343434; --accent:#eb9ba5; --card:#1c1c1c; --bad:#f28b82; --ok:#7ed49b; }
+  }
+  *{box-sizing:border-box}
+  body{margin:0; background:var(--bg); color:var(--ink);
+       font:21px/1.6 ui-sans-serif,-apple-system,"Segoe UI",Roboto,"Helvetica Neue","Noto Sans TC",sans-serif;
+       -webkit-font-smoothing:antialiased}
+  .wrap{max-width:880px; margin:0 auto; padding:56px 30px 90px}
+  a{color:var(--accent)}
+  .back{display:inline-block; font-size:17px; font-weight:600; text-decoration:none; border-bottom:1px solid currentColor; margin-bottom:24px}
+  .course{margin:0 0 8px; font-size:15px; color:var(--faint); letter-spacing:.05em; text-transform:uppercase; font-weight:600}
+  h1{margin:0 0 12px; font-size:40px; line-height:1.16; font-weight:650; letter-spacing:-.018em}
+  .lead{color:var(--mute); font-size:19px; margin:0 0 10px}
+  .card{margin-top:28px; background:var(--card); border:1px solid var(--rule); border-radius:10px; padding:26px}
+  label{display:block; font-weight:600; margin-bottom:8px}
+  input{font:600 28px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; letter-spacing:.3em; width:220px;
+        padding:12px 14px; border:1.5px solid var(--rule); border-radius:8px; background:var(--bg); color:var(--ink)}
+  input:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+  .btn{font:inherit; font-size:18px; font-weight:600; padding:11px 20px; border-radius:8px; cursor:pointer;
+       background:var(--bg); color:var(--ink); border:1.5px solid var(--rule); -webkit-appearance:none; appearance:none}
+  .btn:hover{opacity:.85}
+  .btn:focus-visible{outline:2px solid var(--accent); outline-offset:2px}
+  .btn.main{background:var(--accent); color:#fff; border-color:var(--accent)}
+  @media (prefers-color-scheme: dark){ .btn.main{color:#141414} }
+  .btn[disabled]{opacity:.4; cursor:default}
+  .row{display:flex; flex-wrap:wrap; gap:12px; align-items:center; margin-top:14px}
+  .msg{margin:12px 0 0; font-size:17px; color:var(--mute); min-height:1.4em}
+  .msg.bad{color:var(--bad)}
+  [hidden]{display:none !important}
+
+  .now{text-align:center}
+  .now .which{font-size:16px; letter-spacing:.12em; text-transform:uppercase; color:var(--accent); font-weight:700}
+  .now h2{margin:4px 0 2px; font-size:34px; line-height:1.2; font-weight:650}
+  .now .qs{color:var(--mute); font-size:18px}
+  .clock{font:700 96px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace; margin:18px 0 6px; letter-spacing:.02em}
+  .phase{font-size:24px; font-weight:650}
+  .phase.play{color:var(--accent)}
+  .bar{height:10px; background:var(--rule); border-radius:5px; overflow:hidden; margin:18px 0 6px}
+  .bar i{display:block; height:100%; width:0; background:var(--accent)}
+  .plan{font-size:15px; color:var(--faint)}
+  .row.center{justify-content:center}
+
+  ol.list{list-style:none; margin:0; padding:0}
+  ol.list li{display:flex; gap:14px; align-items:baseline; padding:11px 0; border-bottom:1px solid var(--rule); font-size:18px}
+  ol.list li:last-child{border-bottom:0}
+  ol.list .n{font-weight:700; color:var(--accent); min-width:120px}
+  ol.list .t{flex:1}
+  ol.list .s{font-size:15px; color:var(--faint); white-space:nowrap}
+  ol.list li.on{font-weight:650}
+  ol.list li.done .t{color:var(--faint)}
+  .note{font-size:16px; color:var(--faint); margin-top:14px}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <a class="back" href="./">Back to the course page</a>
+  <p class="course">English Enrichment (F26) &middot; Class 89154</p>
+  <h1>Final Exam: Listening</h1>
+  <p class="lead">For the teacher only. The recordings play in the same order as the printed paper: Recording 1 is Questions 1&ndash;5, and so on.</p>
+
+  <section class="card" id="lock">
+    <form id="pinForm" autocomplete="off">
+      <label for="pin">PIN</label>
+      <input id="pin" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" aria-describedby="pinMsg">
+      <div class="row"><button class="btn main" type="submit">Open the recordings</button></div>
+      <p class="msg" id="pinMsg" role="status"></p>
+    </form>
+  </section>
+
+  <section id="player" hidden>
+    <div class="card now">
+      <div class="which" id="which"></div>
+      <h2 id="title"></h2>
+      <div class="qs" id="qs"></div>
+      <div class="clock" id="clock" aria-live="off">5:00</div>
+      <div class="phase" id="phase">Ready</div>
+      <div class="bar"><i id="fill"></i></div>
+      <div class="plan" id="plan"></div>
+      <div class="row center">
+        <button class="btn main" id="start" type="button">Start</button>
+        <button class="btn" id="pause" type="button" disabled>Pause</button>
+        <button class="btn" id="prev" type="button">Previous</button>
+        <button class="btn" id="next" type="button">Next recording</button>
+      </div>
+    </div>
+    <div class="card">
+      <ol class="list" id="list"></ol>
+      <p class="note">Each recording has 5 minutes: 30 seconds to read the questions, the recording, a 15-second pause, the recording again, then time to finish the answers. When the 5 minutes are up, the next recording starts by itself. Pause stops the clock and the sound; Space also pauses. Previous and Next recording start that recording from the beginning, paused.</p>
+    </div>
+  </section>
+</div>
+
+<script>
+(function(){
+  const M = {"salt":"OkYvNZ5Ky34jXdpxZAinQA==","iter":600000,"check":{"iv":"ywD8jS7aOu6Rmhf8","ct":"B0VzC7bqDTu86y6TS6cpQRcXDDIhfRhFStI1k7AQzv2IqcLVuw=="},"files":[{"no":1,"title":"Strike a Chord","questions":"1–5","file":"recording-1.bin","iv":"WVZDRS5j8uBOerWQ","sha256":"f8d3860204adbb01dc61bb7f2a68f02014916adda0ab903b754ecaa105a5f7ba","bytes":1294080},{"no":2,"title":"Hold Your Horses","questions":"6–10","file":"recording-2.bin","iv":"+BRQ0tUqwsuqHJFD","sha256":"8017598e30ee0106242d01574947c59d6c573595e1b5248e62d2b8a809188ef2","bytes":1309619},{"no":3,"title":"Pie in the Sky","questions":"11–15","file":"recording-3.bin","iv":"06xh+AZjdPvu3/Xp","sha256":"4a34bce89cc7b3be01c51375346b4d38814b741f837844f15402c5ad484eab5d","bytes":1321505},{"no":4,"title":"Dish It Out, But Can’t Take It","questions":"16–20","file":"recording-4.bin","iv":"LvTfZepUr4v1+wm1","sha256":"5fca121fec32dd8d34ee6377c6df58a191fce3f960d5895499051c592cf3500b","bytes":1313641},{"no":5,"title":"On the Ball","questions":"21–25","file":"recording-5.bin","iv":"GHCYh+/EggcsOAXA","sha256":"76c2188d20b51e81904a3eb6520bd2f3f0d18d279b191c836d850c6db4703653","bytes":1312796}]};
+  const SLOT = 300, READ = 30, GAP = 15;
+  const $ = id => document.getElementById(id);
+  const u8 = b => Uint8Array.from(atob(b), c => c.charCodeAt(0));
+  const tracks = [];  // {url, dur}
+  let cur = 0, t = 0, running = false, last = 0, raf = 0, audio = new Audio(), lock = null, finished = false;
+
+  async function keyFrom(pin){
+    const base = await crypto.subtle.importKey('raw', new TextEncoder().encode(pin), 'PBKDF2', false, ['deriveKey']);
+    return crypto.subtle.deriveKey({name:'PBKDF2', hash:'SHA-256', salt:u8(M.salt), iterations:M.iter}, base, {name:'AES-GCM', length:256}, false, ['decrypt']);
+  }
+  async function sha(buf){
+    return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256', buf)), b => b.toString(16).padStart(2,'0')).join('');
+  }
+  $('pinForm').addEventListener('submit', async e => {
+    e.preventDefault();
+    const pin = $('pin').value.trim(), msg = $('pinMsg');
+    msg.className = 'msg'; msg.textContent = 'Checking the PIN...';
+    let key;
+    try {
+      key = await keyFrom(pin);
+      await crypto.subtle.decrypt({name:'AES-GCM', iv:u8(M.check.iv)}, key, u8(M.check.ct));
+    } catch(err){ msg.className = 'msg bad'; msg.textContent = 'Wrong PIN.'; $('pin').select(); return; }
+    try {
+      for (const f of M.files){
+        msg.textContent = 'Loading recording ' + f.no + ' of ' + M.files.length + '...';
+        const res = await fetch('final-audio/' + f.file, {cache:'no-cache'});
+        if (!res.ok) throw new Error('Recording ' + f.no + ' could not be loaded (' + res.status + ').');
+        const plain = await crypto.subtle.decrypt({name:'AES-GCM', iv:u8(f.iv)}, key, await res.arrayBuffer());
+        if (await sha(plain) !== f.sha256) throw new Error('Recording ' + f.no + ' did not check out. Reload the page.');
+        const url = URL.createObjectURL(new Blob([plain], {type:'audio/mpeg'}));
+        const dur = await new Promise((ok, no) => { const a = new Audio(); a.preload = 'metadata';
+          a.onloadedmetadata = () => ok(a.duration); a.onerror = () => no(new Error('Recording ' + f.no + ' will not play in this browser.')); a.src = url; });
+        tracks.push({url, dur});
+      }
+    } catch(err){ msg.className = 'msg bad'; msg.textContent = err.message; return; }
+    $('lock').hidden = true; $('player').hidden = false;
+    buildList(); load(0); $('start').focus();
+  });
+
+  function buildList(){
+    $('list').innerHTML = M.files.map((f, i) =>
+      '<li id="li' + i + '"><span class="n">Recording ' + f.no + '</span><span class="t">' + f.title +
+      '</span><span class="s">Questions ' + f.questions + '</span></li>').join('');
+  }
+  // The plan for one slot, in seconds from its start.
+  function plan(i){
+    const d = Math.ceil(tracks[i].dur);
+    const p1 = READ, e1 = p1 + d, p2 = e1 + GAP, e2 = p2 + d;
+    return {p1, e1, p2, e2};
+  }
+  function phaseAt(i, s){
+    const p = plan(i);
+    if (s < p.p1) return {name:'Read the questions', play:null};
+    if (s < p.e1) return {name:'First play', play:s - p.p1};
+    if (s < p.p2) return {name:'Pause', play:null};
+    if (s < p.e2) return {name:'Second play', play:s - p.p2};
+    if (s < SLOT) return {name:'Finish your answers', play:null};
+    return {name:'Time is up', play:null};
+  }
+  const mmss = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s/60) + ':' + String(s%60).padStart(2,'0'); };
+
+  function load(i){
+    cur = i; t = 0; finished = false;
+    audio.pause(); audio.src = tracks[i].url; audio.load();
+    const f = M.files[i], p = plan(i);
+    $('which').textContent = 'Recording ' + f.no + ' of ' + M.files.length;
+    $('title').textContent = f.title;
+    $('qs').textContent = 'Questions ' + f.questions;
+    $('plan').textContent = 'Read 0:00 to ' + mmss(p.p1) + ' \u00b7 first play to ' + mmss(p.e1) +
+      ' \u00b7 second play ' + mmss(p.p2) + ' to ' + mmss(p.e2) + ' \u00b7 answers to 5:00';
+    M.files.forEach((_, k) => { const li = $('li' + k); li.classList.toggle('on', k === i); li.classList.toggle('done', k < i); });
+    $('prev').disabled = i === 0; $('next').disabled = i === M.files.length - 1;
+    draw();
+  }
+  function draw(){
+    const ph = phaseAt(cur, t);
+    $('clock').textContent = mmss(SLOT - t);
+    $('phase').textContent = finished ? 'Listening section finished' : (running ? ph.name : (t > 0 ? 'Paused: ' + ph.name.toLowerCase() : 'Ready'));
+    $('phase').className = 'phase' + (ph.play !== null && running ? ' play' : '');
+    document.body.dataset.audio = audio.paused ? 'paused' : 'playing';
+    $('fill').style.width = (Math.min(t, SLOT) / SLOT * 100) + '%';
+  }
+  function sync(){
+    const ph = phaseAt(cur, t);
+    if (running && ph.play !== null){
+      if (audio.paused || Math.abs(audio.currentTime - ph.play) > 0.6){
+        if (Math.abs(audio.currentTime - ph.play) > 0.6) audio.currentTime = Math.min(ph.play, tracks[cur].dur);
+        if (audio.paused) audio.play().catch(() => {});
+      }
+    } else if (!audio.paused){ audio.pause(); }
+  }
+  function tick(){
+    if (!running) return;
+    const now = performance.now(); t += (now - last) / 1000; last = now;
+    if (t >= SLOT){
+      if (cur < M.files.length - 1){ load(cur + 1); }
+      else { t = SLOT; running = false; clearInterval(raf); finished = true; audio.pause(); controls(); releaseLock(); draw(); return; }
+    }
+    sync(); draw();
+  }
+  function controls(){
+    $('start').disabled = running || finished;
+    $('start').textContent = t > 0 && !finished ? 'Resume' : 'Start';
+    $('pause').disabled = !running;
+  }
+  async function getLock(){ try { lock = await navigator.wakeLock.request('screen'); } catch(e){} }
+  function releaseLock(){ try { lock && lock.release(); } catch(e){} lock = null; }
+  function go(){ if (running || finished) return; running = true; last = performance.now(); controls(); getLock(); sync(); draw(); raf = setInterval(tick, 200); }
+  function stop(){ if (!running) return; running = false; clearInterval(raf); audio.pause(); controls(); draw(); }
+  function jump(i){ stop(); load(i); controls(); }
+
+  $('start').addEventListener('click', go);
+  $('pause').addEventListener('click', stop);
+  $('prev').addEventListener('click', () => jump(Math.max(0, cur - 1)));
+  $('next').addEventListener('click', () => jump(Math.min(M.files.length - 1, cur + 1)));
+  document.addEventListener('keydown', e => {
+    if ($('player').hidden || e.code !== 'Space' || e.target.tagName === 'INPUT') return;
+    e.preventDefault(); running ? stop() : go();
+  });
+  document.addEventListener('visibilitychange', () => { if (!document.hidden && running) getLock(); });
+})();
+</script>
+</body>
+</html>
