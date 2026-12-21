@@ -51,6 +51,9 @@
   .bar{height:10px; background:var(--rule); border-radius:5px; overflow:hidden; margin:18px 0 6px}
   .bar i{display:block; height:100%; width:0; background:var(--accent)}
   .plan{font-size:15px; color:var(--faint)}
+  .seek{display:flex; align-items:center; gap:12px; margin:18px 0 4px; font:600 17px/1 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace}
+  .seek input{flex:1; accent-color:var(--accent); height:28px; cursor:pointer}
+  .seek label{font:600 14px/1 ui-sans-serif,-apple-system,"Segoe UI",Roboto,sans-serif; letter-spacing:.08em; text-transform:uppercase; color:var(--faint); margin:0}
   .row.center{justify-content:center}
 
   ol.list{list-style:none; margin:0; padding:0}
@@ -89,6 +92,16 @@
       <div class="phase" id="phase">Ready</div>
       <div class="bar"><i id="fill"></i></div>
       <div class="plan" id="plan"></div>
+      <div class="seek">
+        <label for="seek">Recording</label>
+        <span id="pos">0:00</span>
+        <input type="range" id="seek" min="0" max="60" step="0.1" value="0" aria-label="Position in the recording">
+        <span id="dur">0:00</span>
+      </div>
+      <div class="row center">
+        <button class="btn" id="back5" type="button">Back 5 s</button>
+        <button class="btn" id="fwd5" type="button">Forward 5 s</button>
+      </div>
       <div class="row center">
         <button class="btn main" id="start" type="button">Start</button>
         <button class="btn" id="pause" type="button" disabled>Pause</button>
@@ -98,7 +111,7 @@
     </div>
     <div class="card">
       <ol class="list" id="list"></ol>
-      <p class="note">Start plays the recording once. As soon as it ends, a 5-minute clock starts for the answers. When the 5 minutes are up, the next recording plays by itself. Pause stops the clock and the sound; Space also pauses. Previous and Next recording start that recording from the beginning, paused.</p>
+      <p class="note">Start plays the recording once. As soon as it ends, a 5-minute clock starts for the answers. When the 5 minutes are up, the next recording plays by itself. Pause stops the clock and the sound; Space also pauses. Previous and Next recording start that recording from the beginning, paused. Drag the recording bar, or use Back 5 s and Forward 5 s, to move to any point of the recording; moving back during the answer time plays the recording again from there, and the 5 minutes start again when it ends.</p>
     </div>
   </section>
 </div>
@@ -159,6 +172,15 @@
     if (s < d + ANSWER) return {name:'Answer time', play:null, left:d + ANSWER - s};
     return {name:'Time is up', play:null, left:0};
   }
+  const pos = s => { s = Math.max(0, Math.floor(s)); return Math.floor(s/60) + ':' + String(s%60).padStart(2,'0'); };
+  let dragging = false;
+  function seekTo(v){
+    const d = len(cur);
+    t = Math.max(0, Math.min(v, d)); finished = false;
+    audio.currentTime = Math.min(t, tracks[cur].dur);
+    last = performance.now();
+    sync(); controls(); draw();
+  }
   const mmss = s => { s = Math.max(0, Math.ceil(s)); return Math.floor(s/60) + ':' + String(s%60).padStart(2,'0'); };
 
   function load(i){
@@ -170,6 +192,7 @@
     $('qs').textContent = 'Questions ' + f.questions;
     $('plan').textContent = 'The recording plays (' + mmss(len(i)) + '), then 5:00 to answer. Then the next recording starts.';
     M.files.forEach((_, k) => { const li = $('li' + k); li.classList.toggle('on', k === i); li.classList.toggle('done', k < i); });
+    $('seek').max = len(i).toFixed(1); $('dur').textContent = pos(len(i));
     $('prev').disabled = i === 0; $('next').disabled = i === M.files.length - 1;
     draw();
   }
@@ -180,15 +203,15 @@
     $('phase').className = 'phase' + (ph.play !== null && running ? ' play' : '');
     document.body.dataset.audio = audio.paused ? 'paused' : 'playing';
     const d = len(cur);
+    if (!dragging) $('seek').value = Math.min(t, d);
+    $('pos').textContent = pos(Math.min(t, d));
     $('fill').style.width = (t < d ? t / d * 100 : Math.min(t - d, ANSWER) / ANSWER * 100) + '%';
   }
   function sync(){
     const ph = phaseAt(cur, t);
-    if (running && ph.play !== null && !audio.ended){
-      if (audio.paused || Math.abs(audio.currentTime - ph.play) > 0.6){
-        if (Math.abs(audio.currentTime - ph.play) > 0.6) audio.currentTime = Math.min(ph.play, tracks[cur].dur);
-        if (audio.paused) audio.play().catch(() => {});
-      }
+    if (running && ph.play !== null){
+      if (Math.abs(audio.currentTime - ph.play) > 0.6) audio.currentTime = Math.min(ph.play, tracks[cur].dur);
+      if (audio.paused && !audio.ended) audio.play().catch(() => {});
     } else if (!audio.paused){ audio.pause(); }
   }
   function tick(){
@@ -211,12 +234,16 @@
   function stop(){ if (!running) return; running = false; clearInterval(raf); audio.pause(); controls(); draw(); }
   function jump(i){ stop(); load(i); controls(); }
 
+  $('seek').addEventListener('input', e => { dragging = true; seekTo(parseFloat(e.target.value)); });
+  $('seek').addEventListener('change', e => { dragging = false; seekTo(parseFloat(e.target.value)); });
+  $('back5').addEventListener('click', () => seekTo(Math.min(t, len(cur)) - 5));
+  $('fwd5').addEventListener('click', () => seekTo(Math.min(t, len(cur)) + 5));
   $('start').addEventListener('click', go);
   $('pause').addEventListener('click', stop);
   $('prev').addEventListener('click', () => jump(Math.max(0, cur - 1)));
   $('next').addEventListener('click', () => jump(Math.min(M.files.length - 1, cur + 1)));
   document.addEventListener('keydown', e => {
-    if ($('player').hidden || e.code !== 'Space' || e.target.tagName === 'INPUT') return;
+    if ($('player').hidden || e.code !== 'Space' || e.target.tagName === 'INPUT' && e.target.type !== 'range') return;
     e.preventDefault(); running ? stop() : go();
   });
   document.addEventListener('visibilitychange', () => { if (!document.hidden && running) getLock(); });
