@@ -323,7 +323,7 @@
       '<p><b>' + esc(r.title || 'Final exam') + '</b>: ' + r.minutes + ' minutes' +
       (r.sections && r.sections.length ? ', in ' + r.sections.length + ' sections (' + r.sections.map(esc).join(', ') + '). You submit once, at the end.' : '.') + '</p>' +
       rules(r.maxDeps) +
-      '<label class="agree"><input type="checkbox" id="c-ok"> <span>I understand that my answers and my activity in this exam are recorded and may be studied later.</span></label>' +
+      '<label class="agree"><input type="checkbox" id="c-ok"> <span>I understand that my answers and my activity in this exam are recorded and may be studied for educational and academic purposes.</span></label>' +
       '<p class="err" role="alert" hidden></p>' +
       '<div class="btns"><button type="button" class="btn" id="c-go" disabled>Start the exam</button>' +
       '<button type="button" class="btn alt" id="c-no">This is not me</button></div>');

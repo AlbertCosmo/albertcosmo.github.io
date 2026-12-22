@@ -137,6 +137,7 @@ try {
     assert.match(await amy1.textContent('#card'), /Amy Chen/);
     assert.match(await amy1.textContent('#card'), /30 minutes, in 2 sections \(Reading, Listening\)/);
     // The data notice: the exam cannot start before the box is ticked.
+    assert.match(await amy1.textContent('#card label.agree'), /recorded and may be studied for educational and academic purposes\./);
     assert.match(await amy1.textContent('#card .rules'), /activity in the exam is recorded.*may study this data later/);
     assert.equal(await amy1.isDisabled('#c-go'), true);
     await amy1.check('#c-ok');
