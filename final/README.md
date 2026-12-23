@@ -14,7 +14,7 @@ What a student does:
 3. **PIN.** The 6-digit PIN you show in class (teacher page, **Show large**).
 4. **Check details, Start.** The exam gets one of the versions (A to D in the demo), at random but balanced within each class, and the clock starts.
 5. **The exam.** Tabs for Reading and Listening, a clock, "All answers saved". The answers are saved to the server every 15 seconds and when the student changes section. Full screen; leaving the page (other tab, app or window, leaving full screen, reloading, closing the page) is recorded, and the third time the exam is submitted automatically (change this in Settings).
-   With `"sequence": true` in the exam (see below), the exam is done one part at a time instead: each passage and each recording is its own tab (R1, R2, ... L1, L2, ...), in order. **Done** opens the next part, after the student confirms; a finished part cannot be opened again, and parts not reached yet cannot be opened. The clock is still one clock for the whole exam.
+   With `"sequence": true` in the exam (see below), the exam is done one part at a time instead: each passage and each recording is its own tab (R1, R2, ... L1, L2, ...), in order. **Done** opens the next part, after the student confirms; any part already reached can be opened again (its tab, or the back button at the bottom) to check or change answers, but parts not reached yet cannot be opened. The clock is still one clock for the whole exam.
 6. **Submit.** A summary lists unanswered questions; after submitting, the score is shown, in total and per section. When the time is up, the page submits by itself.
 
 What you can do on the teacher page, for each student: **Pause**, **Resume**, **+5 min**, **Submit**, **Reopen** (a submitted exam comes back, paused) and **Reset** (start again from the beginning). Also **Pause everyone** / **Resume everyone** (for one class if a class is chosen), and **New PIN** / **Close**. Click a student's name to see their record. The page updates every 5 seconds.
@@ -186,7 +186,7 @@ Do not rebuild an exam while students are taking it.
 ```
 
 - `exam`: the folder name, lower-case letters, digits and hyphens.
-- `sequence` (optional): `true` to give the exam one part at a time, in order (each passage, then each recording). Students cannot go back to a finished part. The lock is in the student page, as are the other exam rules (full screen, leaving the page).
+- `sequence` (optional): `true` to give the exam one part at a time, in order (each passage, then each recording). Students can go back to any part they have reached, but cannot open a later one before pressing **Done** (until 23 December 2026 a finished part could not be opened again). The lock is in the student page, as are the other exam rules (full screen, leaving the page).
 - `versions`: one entry per version, named with capital letters (A, B, C, D). Each version has its own `sections`.
 - A **section** is a tab: `title`, optional `kind` (`reading` or `listening`; a title containing "listen" means listening), optional `intro` (HTML), and `parts`.
 - A **part**: optional `label` (e.g. "Passage") and `title`; for reading, `text` (the passage, HTML); for listening, `audio` (`{ "src": "path/to/file.mp3", "label": "Recording 1" }`, path relative to the JSON file; mp3, m4a, aac, ogg, wav or webm). Then `groups`.

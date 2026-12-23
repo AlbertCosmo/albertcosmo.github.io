@@ -2,7 +2,7 @@
  *
  * Steps: student number -> headset check -> PIN -> check details -> the exam -> submit -> score.
  * Reading and listening are sections of the same page, shown as tabs; students move between them freely
- * (or, in a "sequence" exam, do each passage and recording in turn: see viewOf).
+ * (or, in a "sequence" exam, open each passage and recording in turn, and can go back: see viewOf).
  *
  * The server (final-exam.gs, address in config.js) gives each student one of the versions at random, keeps
  * the clock, and keeps the answers, which this page sends every 15 seconds. So the teacher can pause a student
@@ -483,7 +483,7 @@
       if (away && r.status === 'running') depart(away, true, 0);
       setStatus(r.status === 'paused' ? 'paused' : 'running', r.remaining, 0);
       if (paper.sequence) S.blk = startBlock();
-      showSection(Math.min(S.sec, S.view.length - 1));
+      showSection(paper.sequence ? S.blk : Math.min(S.sec, S.view.length - 1));
       if (paper.sequence && !away && r.status === 'running' && S.blk === 0 && !Object.keys(S.answers).length) sequenceIntro();
       S.timers.tick = setInterval(tick, 250);
       schedule(r.status === 'paused' ? 1500 : 1000 + Math.random() * 4000);
@@ -500,7 +500,7 @@
   }
   function nDeps() { return S.depBase + S.events.length; }
 
-  // "sequence" exams: the part the student is on, kept on this computer. On another computer (after a move),
+  // "sequence" exams: the furthest part the student has opened (S.blk), kept on this computer. On another computer (after a move),
   // or if this computer's note is missing, the student goes on from the last part that has an answer.
   // A note from an earlier attempt (before a reset by the teacher) is not used: its save number is ahead of the server's.
   function blkKey() { return 'final:blk:' + S.exam + ':' + S.id; }
@@ -525,7 +525,7 @@
 
   // ---------- rendering
   // What the tabs show: the paper's sections; or, in a "sequence" exam, one tab for each part (each passage and
-  // each recording), done in order: finishing a part opens the next one, and a finished part cannot be opened again.
+  // each recording), opened in order: finishing a part opens the next one. Every part opened so far can be opened again.
   function viewOf(paper) {
     if (!paper.sequence) return paper.sections;
     var out = [];
@@ -549,15 +549,15 @@
     view.forEach(function (sec, si) {
       var tab = el('button', 'xtab' + (inOrder ? ' fixed' : ''), esc(inOrder ? sec.short : sec.title) + ' <span class="cnt"></span>');
       tab.type = 'button'; tab.setAttribute('role', 'tab'); tab.dataset.i = si;
-      if (inOrder) { tab.tabIndex = -1; tab.title = sec.title; }
-      else tab.addEventListener('click', function () { showSection(si); });
+      if (inOrder) tab.title = sec.title;
+      tab.addEventListener('click', function () { if (!inOrder || si <= S.blk) showSection(si); });
       bar.appendChild(tab);
 
       var box = el('section', 'xsec'); box.dataset.i = si; box.hidden = true;
       box.appendChild(el('div', 'sechead', '<p class="pn">' + (inOrder ? 'Part ' : 'Section ') + (si + 1) + ' of ' + view.length + '</p><h1>' + esc(sec.title) + '</h1>' + (sec.intro ? '<div class="intro">' + sec.intro + '</div>' : '')));
       sec.parts.forEach(function (part, pi) { box.appendChild(renderPart(sec, part, si + '-' + pi)); });
       var nav = el('div', 'secnav');
-      if (si > 0 && !inOrder) { var pv = el('button', 'btn alt', '&larr; ' + esc(view[si - 1].title)); pv.type = 'button'; pv.addEventListener('click', function () { showSection(si - 1); }); nav.appendChild(pv); }
+      if (si > 0) { var pv = el('button', 'btn alt', '&larr; ' + esc(view[si - 1].title)); pv.type = 'button'; pv.addEventListener('click', function () { showSection(si - 1); }); nav.appendChild(pv); }
       var last = si === view.length - 1;
       var nx = el('button', 'btn', last ? 'Finish and submit' : (inOrder ? 'Done: go on to ' : 'Next: ') + esc(view[si + 1].title) + ' &rarr;');
       nx.type = 'button'; nx.className += ' next';
@@ -760,7 +760,7 @@
   function showSection(i) {
     if (!S) return;
     var inOrder = !!S.paper.sequence;
-    if (inOrder) i = S.blk;                      // only the current part can be shown
+    if (inOrder) i = Math.min(i, S.blk);         // a part not reached yet cannot be shown
     S.sec = i;
     $$('.xsec', examEl).forEach(function (s, j) {
       s.hidden = j !== i;
@@ -768,7 +768,10 @@
     });
     $$('.xtab', examEl).forEach(function (t, j) {
       t.classList.toggle('on', j === i); t.setAttribute('aria-selected', String(j === i));
-      if (inOrder) { t.classList.toggle('past', j < i); t.classList.toggle('later', j > i); }
+      if (inOrder) {
+        t.classList.toggle('past', j <= S.blk && j !== i); t.classList.toggle('later', j > S.blk);
+        t.tabIndex = j > S.blk ? -1 : 0; t.setAttribute('aria-disabled', String(j > S.blk));
+      }
     });
     window.scrollTo(0, 0);
     rec('section', i);
@@ -780,19 +783,20 @@
     openVeil('intro', '<h2>How this exam works</h2><ul class="sum">' +
       '<li>The exam has <b>' + S.view.length + ' parts</b>, done in order: ' + S.view.map(function (s) { return esc(s.title); }).join(', ') + '.</li>' +
       '<li>When you finish a part, press <b>Done</b> at the bottom of the page to go on to the next one.</li>' +
-      '<li><b>You cannot go back</b> to a part you have finished.</li>' +
+      '<li><b>You can go back</b> to any part you have done, to check or change your answers: press its name at the top of the page.</li>' +
       '<li>The clock at the top is for the whole exam.</li></ul>' +
       '<div class="btns"><button type="button" class="btn" id="v-begin">Begin</button></div>', true);
     $('#v-begin', veil).addEventListener('click', closeVeil);
   }
 
-  // "sequence": the student says they have finished this part; the next one opens and this one closes for good.
+  // "sequence": the student says they have finished this part; the next one opens. This one can be opened again.
   function askNext(si) {
-    if (locked() || si !== S.blk || si >= S.view.length - 1) return;
+    if (locked() || si > S.blk || si >= S.view.length - 1) return;
+    if (si < S.blk) { showSection(si + 1); return; }          // the next part is open already
     var miss = $$('.q', $$('.xsec', examEl)[si]).filter(function (q) { return got(q.qd) < span(q.qd); }).map(function (q) { return q.qd.n; });
     openVeil('confirm', '<h2>Finished ' + esc(S.view[si].title) + '?</h2>' +
       (miss.length ? '<p class="miss">Not answered: ' + miss.map(esc).join(', ') + '</p>' : '<p>You have answered every question in this part.</p>') +
-      '<p><b>You cannot come back to this part.</b> Next: ' + esc(S.view[si + 1].title) + '.</p>' +
+      '<p>You can come back to this part later. Next: ' + esc(S.view[si + 1].title) + '.</p>' +
       '<div class="btns"><button type="button" class="btn" id="v-yes">Yes, go on</button><button type="button" class="btn alt" id="v-no">Stay here</button></div>', true);
     $('#v-no', veil).addEventListener('click', closeVeil);
     $('#v-yes', veil).addEventListener('click', function () {
@@ -971,12 +975,12 @@
     if (locked()) return;
     var u = unanswered(), any = u.some(function (s) { return s.miss.length; }), list;
     if (S.paper.sequence) {
-      // Finished parts are closed: list only what can still be done (this part, and the parts not opened yet).
-      var done = 0, total = 0, cur = u[S.blk], rest = u.slice(S.blk + 1);
+      // Up to ten parts: list only those with something missing, and the parts not opened yet.
+      var done = 0, total = 0, open = u.slice(0, S.blk + 1).filter(function (s) { return s.miss.length; }), rest = u.slice(S.blk + 1);
       u.forEach(function (s) { done += s.done; total += s.total; });
-      any = cur.miss.length || rest.length;
+      any = open.length || rest.length;
       list = '<li><b>All parts</b>: ' + done + ' of ' + total + ' answered</li>' +
-        (cur.miss.length ? '<li><b>' + esc(cur.title) + '</b><br><span class="miss">Not answered: ' + cur.miss.map(esc).join(', ') + '</span></li>' : '') +
+        open.map(function (s) { return '<li><b>' + esc(s.title) + '</b><br><span class="miss">Not answered: ' + s.miss.map(esc).join(', ') + '</span></li>'; }).join('') +
         (rest.length ? '<li><b>Not done yet</b><br><span class="miss">' + rest.map(function (s) { return esc(s.title); }).join(', ') + '</span></li>' : '');
     } else {
       list = u.map(function (s) {

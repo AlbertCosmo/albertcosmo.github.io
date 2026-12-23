@@ -465,7 +465,7 @@ try {
     await tp.waitForFunction(() => /Closed/.test(document.querySelector('#pin').textContent));
   });
 
-  await step('sequence: one part at a time, in order; a finished part closes; a reload stays on the same part; no retake', async () => {
+  await step('sequence: one part at a time, in order; finished parts can be opened again; a reload stays on the same part; no retake', async () => {
     gas.setSetting('Exam', 'seqtest');
     gas.setSetting('Exam key', KEY_SEQ);
     gas.setRoster([['84202', '410000009', 'Sam Seq']]);
@@ -482,12 +482,12 @@ try {
     const shown = () => sam.$$eval('.xsec', (els) => els.filter((e) => !e.hidden).map((e) => e.dataset.i));
     async function done(re) { await sam.click('.xsec:not([hidden]) .next'); await veil(sam, re); }
     await veil(sam, /How this exam works/);                      // said once, at the start
-    assert.match(await sam.textContent('.veil'), /5 parts.*Reading 1, Reading 2, Reading 3, Listening 1, Listening 2.*cannot go back/s);
+    assert.match(await sam.textContent('.veil'), /5 parts.*Reading 1, Reading 2, Reading 3, Listening 1, Listening 2.*can go back/s);
     await sam.click('#v-begin');
 
     assert.deepEqual(await titles(), ['R1 Reading 1', 'R2 Reading 2', 'R3 Reading 3', 'L1 Listening 1', 'L2 Listening 2']);
     assert.deepEqual(await state(), ['on', 'later', 'later', 'later', 'later']);
-    await sam.click('.xtab[data-i="3"]');                         // a later part cannot be opened
+    await sam.click('.xtab[data-i="3"]', { force: true });                         // a later part cannot be opened
     assert.deepEqual(await shown(), ['0']);
     assert.match(await sam.textContent('.xsec:not([hidden]) .sechead'), /Part 1 of 5/);
     await answer(sam, QSEQ, { 1: 'right', 2: 'right' });
@@ -495,8 +495,16 @@ try {
     await sam.click('#v-yes');
     assert.deepEqual(await shown(), ['1']);
     assert.deepEqual(await state(), ['past', 'on', 'later', 'later', 'later']);
-    await sam.click('.xtab[data-i="0"]');                         // nor a finished one
+    await sam.click('.xtab[data-i="0"]');                         // a finished one opens again
+    assert.deepEqual(await shown(), ['0']);
+    assert.deepEqual(await state(), ['on', 'past', 'later', 'later', 'later']);
+    await sam.click('.xtab[data-i="2"]', { force: true });                         // but still not a later one
+    assert.deepEqual(await shown(), ['0']);
+    await answer(sam, QSEQ, { 1: 'wrong' });                      // an answer there can be changed, and changed back
+    await answer(sam, QSEQ, { 1: 'right' });
+    await sam.click('.xsec:not([hidden]) .next');                 // the next part is open already: no question asked
     assert.deepEqual(await shown(), ['1']);
+    assert.equal(await sam.locator('.veil').count(), 0);
     await shot(sam, '13-sequence-part-2');
 
     await answer(sam, QSEQ, { 3: 'right' });
@@ -529,11 +537,24 @@ try {
     await answer(sam, QSEQ, { 8: 'wrong' });
     await sam.click('.xsec:not([hidden]) .next');
     await veil(sam, /Submit your exam/);
-    assert.match(await sam.textContent('.veil .sum'), /7 of 8 answered/);
+    assert.match(await sam.textContent('.veil .sum'), /7 of 8 answered.*Reading 2.*Not answered: 4/s);
+    await shot(sam, '15-sequence-submit');
+    await sam.click('#v-no');
+    // Back from a recording to an unfinished reading: answer the missing question, then return and submit.
+    await sam.click('.xtab[data-i="1"]');
+    assert.deepEqual(await shown(), ['1']);
+    await answer(sam, QSEQ, { 4: 'right' });
+    await shot(sam, '16-sequence-back');
+    await sam.click('.xsec:not([hidden]) .secnav .alt');           // the back button
+    assert.deepEqual(await shown(), ['0']);
+    await sam.click('.xtab[data-i="4"]');
+    await sam.click('.xsec:not([hidden]) .next');
+    await veil(sam, /Submit your exam/);
+    assert.match(await sam.textContent('.veil .sum'), /8 of 8 answered/);
     await sam.click('#v-yes');
     await sam.waitForSelector('#card.done', { timeout: 15000 });
-    assert.match(await sam.textContent('#card .score'), /6 \/ 8/);
-    assert.equal(row('410000009').Score, 6);
+    assert.match(await sam.textContent('#card .score'), /7 \/ 8/);
+    assert.equal(row('410000009').Score, 7);
 
     // The same student number cannot open it again, even typed with full-width digits, and the score is not shown again.
     await sam.click('#card .btn');
