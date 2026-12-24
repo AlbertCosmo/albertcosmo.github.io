@@ -5,23 +5,25 @@
  * inside the Worker, not as files, so there is no address that opens one without a student number.
  *
  * Bindings (Cloudflare > Workers & Pages > amcu > Settings):
- *   ROSTER       KV namespace; its key "roster" holds {"19203": ["11234567", ...], "44201": [...], ...}
+ *   ROSTER       KV namespace; its key "roster" holds {"19203": ["11234567", ...], "44201": [...], ...,
+ *                "teacher": [...]}. An ID under "teacher" opens all the classes, with links between them.
  *   SESSION_KEY  secret; signs the cookie. Changing it signs everybody out.
  */
 import { PAGES, GATE } from './pages.js';
 
-const COOKIE = '__Host-mcu', HOURS = 12;
+const COOKIE = '__Host-mcu', HOURS = 12, TEACHER = 'teacher';
 
 export default {
   async fetch(req, env) {
-    const path = new URL(req.url).pathname;
+    const url = new URL(req.url), path = url.pathname;
     if (path === '/robots.txt') return new Response('User-agent: *\nDisallow: /\n', { headers: { 'Content-Type': 'text/plain' } });
     if (path === '/login' && req.method === 'POST') return login(req, env);
     if (path === '/logout' && req.method === 'POST') return seeOther(cookie('', 0));
     if (path !== '/') return seeOther();
     if (req.method !== 'GET' && req.method !== 'HEAD') return new Response('Method not allowed', { status: 405 });
-    const cls = await readSession(req, env);
-    return cls ? html(PAGES[cls]) : html(gate(''));
+    const who = await readSession(req, env);
+    if (who === TEACHER) return html(teacherPage(url.searchParams.get('c')));
+    return html(who ? PAGES[who] : gate(''));
   }
 };
 
@@ -32,17 +34,25 @@ async function login(req, env) {
   if (!id) return html(gate('Type your student ID.'), 400);
   const roster = await env.ROSTER.get('roster', { type: 'json', cacheTtl: 60 });
   if (!roster) return html(gate('The class lists cannot be read right now. Please try again in a minute.'), 503);
-  const cls = Object.keys(PAGES).find(c => (roster[c] || []).some(x => normId(x) === id));
+  const cls = [TEACHER, ...Object.keys(PAGES)].find(c => (roster[c] || []).some(x => normId(x) === id));
   if (!cls) return html(gate('This student ID is not on any of my class lists. Check the number, or email me.'), 403);
   const body = cls + '.' + (Date.now() + HOURS * 3600e3);
   return seeOther(cookie(body + '.' + hex(await crypto.subtle.sign('HMAC', await key(env), utf8(body))), HOURS * 3600));
 }
 
 async function readSession(req, env) {
-  const m = (req.headers.get('Cookie') || '').match(/(?:^|;\s*)__Host-mcu=(\d+)\.(\d+)\.([0-9a-f]{64})(?:;|$)/);
-  if (!m || Number(m[2]) < Date.now() || !Object.hasOwn(PAGES, m[1])) return null;
+  const m = (req.headers.get('Cookie') || '').match(/(?:^|;\s*)__Host-mcu=(\d+|teacher)\.(\d+)\.([0-9a-f]{64})(?:;|$)/);
+  if (!m || Number(m[2]) < Date.now() || !(m[1] === TEACHER || Object.hasOwn(PAGES, m[1]))) return null;
   const sig = Uint8Array.from(m[3].match(/../g), h => parseInt(h, 16));
   return await crypto.subtle.verify('HMAC', await key(env), sig, utf8(m[1] + '.' + m[2])) ? m[1] : null;
+}
+
+// The class page with links to the other classes in the bar at the top.
+function teacherPage(c) {
+  const all = Object.keys(PAGES), cls = all.includes(c) ? c : all[0];
+  const links = all.map(x => x === cls ? `<b aria-current="page" style="color:var(--ink)">${x}</b>`
+    : `<a href="/?c=${x}" style="color:var(--accent)">${x}</a>`).join(' ');
+  return PAGES[cls].replace(`<span>Class ${cls}</span>`, `<nav aria-label="Classes" style="display:flex;flex-wrap:wrap;gap:4px 18px">${links}</nav>`);
 }
 
 // Like the exam server: spaces, letter case, full-width digits and leading zeros do not matter. A trailing

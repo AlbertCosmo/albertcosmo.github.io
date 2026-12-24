@@ -14,6 +14,9 @@ site follows by itself. Quizzes, exams, the review page and PDFs stay on albertc
 Storage & databases > KV > `mcu-roster` > key `roster`, as `{"19203": ["11234567", ...], ...}`. A change works within
 about a minute. If a number is in two lists, the first class in the order above is opened.
 
+**The teacher's ID.** An ID in the list `"teacher"` of the same key opens all four classes, with links between them at the top.
+Letter case and spaces do not matter. Do not write it in this repository.
+
 **What it protects.** A student ID is not a password: anyone who knows a classmate's ID can open that classmate's page. And
 while the old class pages are on albertcosmo.github.io (or in this public repository), anyone with their address can open them.
 
