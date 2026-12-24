@@ -1,0 +1,54 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="robots" content="noindex">
+<title>MCU classes, Fall 2026</title>
+<style>
+  :root{ color-scheme:light;
+    --bg:#fbfaf8; --ink:#0d0d0d; --mute:#3f3e3b; --faint:#67655f;
+    --rule:#ddd9d3; --accent:#6b1723; --on-accent:#fff; --card:#ffffff; }
+  @media (prefers-color-scheme: dark){
+    :root{ color-scheme:dark; --bg:#141414; --ink:#f5f3f0; --mute:#c8c6c2; --faint:#a09e9a;
+           --rule:#343434; --accent:#eb9ba5; --on-accent:#141414; --card:#1c1c1c; }
+  }
+  *{box-sizing:border-box}
+  html{-webkit-text-size-adjust:100%}
+  body{margin:0; background:var(--bg); color:var(--ink);
+    font:21px/1.66 ui-sans-serif,-apple-system,"Segoe UI",Roboto,"Helvetica Neue","Noto Sans TC",sans-serif;
+    -webkit-font-smoothing:antialiased}
+  .wrap{max-width:820px; margin:0 auto; padding:76px 30px 100px}
+  h1{margin:0 0 6px; font-size:44px; line-height:1.16; font-weight:650; letter-spacing:-.018em}
+  .han{font-weight:500; opacity:.78; margin-left:.18em}
+  .role{margin:0; padding-bottom:34px; border-bottom:1px solid var(--rule); color:var(--mute); font-size:20px}
+  form{margin-top:40px; max-width:460px}
+  label{display:block; font-weight:600; margin-bottom:10px}
+  .row{display:flex; gap:12px; flex-wrap:wrap}
+  input{flex:1 1 210px; min-width:0; font:inherit; font-variant-numeric:tabular-nums; color:var(--ink); background:var(--card);
+    border:1px solid var(--faint); border-radius:10px; padding:10px 16px}
+  button{font:inherit; font-weight:600; color:var(--on-accent); background:var(--accent); border:0; border-radius:10px;
+    padding:11px 24px; cursor:pointer}
+  input:focus-visible,button:focus-visible,a:focus-visible{outline:3px solid var(--accent); outline-offset:3px}
+  .msg{margin:16px 0 0; color:var(--accent); font-weight:600; font-size:19px}
+  .help{margin:28px 0 0; color:var(--mute); font-size:18px}
+  a{color:var(--accent)}
+  @media (max-width:560px){ .wrap{padding:48px 22px 70px} h1{font-size:34px} body{font-size:19px} }
+</style>
+</head>
+<body>
+<main class="wrap">
+  <h1>Your class page</h1>
+  <p class="role">Albert Le Thanh Nhan<span class="han">黎清仁</span>, Ming Chuan University, Fall 2026</p>
+  <form method="post" action="/login">
+    <label for="id">Student ID</label>
+    <div class="row">
+      <input id="id" name="id" type="text" inputmode="numeric" autocomplete="off" autocapitalize="characters" spellcheck="false" maxlength="40" required autofocus aria-describedby="msg">
+      <button type="submit">Open</button>
+    </div>
+    <!--MSG-->
+  </form>
+  <p class="help">Your ID opens the page of the class you are enrolled in. If it does not work, email <a href="mailto:albert.lethanhnhan@gmail.com">albert.lethanhnhan@gmail.com</a>.</p>
+</main>
+</body>
+</html>
