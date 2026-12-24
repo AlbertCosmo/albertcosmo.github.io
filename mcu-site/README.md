@@ -3,8 +3,8 @@
 One address for the four MCU classes (19203, 44201, 84202, 89154). A student types their student ID and gets
 the page of their own class only.
 
-- Address for students: `https://albertcosmo.github.io/mcu/`, which goes to `https://albertcosmo-mcu.pages.dev/`
-- Hosting: Cloudflare Pages project `albertcosmo-mcu`, connected to this repository. Every push to `main` builds it again
+- Address for students: `https://albertcosmo.github.io/mcu/`, which goes to `https://amcu.pages.dev/`
+- Hosting: Cloudflare Pages project `amcu`, connected to this repository. Every push to `main` builds it again
   (build command `node mcu-site/build.mjs`, output folder `mcu-site/dist`).
 
 **Changing a class page.** Edit `19203/index.html` and so on, as before. The build copies the four pages, so the new

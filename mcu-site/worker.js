@@ -4,7 +4,7 @@
  * build.mjs puts the class pages into PAGES below and writes the result to dist/_worker.js. The pages live
  * inside the Worker, not as files, so there is no address that opens one without a student number.
  *
- * Bindings (Cloudflare > Workers & Pages > albertcosmo-mcu > Settings):
+ * Bindings (Cloudflare > Workers & Pages > amcu > Settings):
  *   ROSTER       KV namespace; its key "roster" holds {"19203": ["11234567", ...], "44201": [...], ...}
  *   SESSION_KEY  secret; signs the cookie. Changing it signs everybody out.
  */
